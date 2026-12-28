@@ -76,10 +76,10 @@ test('ordered interactions, cutscenes, completion and validated checkpoints', ()
   assert.equal(w.stage, 0)
   for (let i = 0; i < 11; i++) {
     w.p.x = stages[i][1]
-    for(let action=0;action<15&&w.stage===i;action++){
+    for (let action = 0; action < 15 && w.stage === i; action++) {
       w.interact()
-      for(let j=0;j<3600&&w.cut;j++)w.update(tick,{},{})
-      assert.equal(w.cut,'')
+      for (let j = 0; j < 3600 && w.cut; j++) w.update(tick, {}, {})
+      assert.equal(w.cut, '')
     }
     assert.equal(w.stage, i + 1)
   }
@@ -106,12 +106,13 @@ test('a forged unlock or chapter is rejected; field order is immaterial', () => 
   assert.ok(valid(Object.fromEntries(Object.entries(s).reverse())))
 })
 
-import {street} from '../src/settlement.js'
-test('street collision follows the visible slope in either direction',()=>{
- const p=player(900)
- for(const dir of ['right','left'])for(let i=0;i<460;i++){
-   simulate(p,1,{[dir]:true,run:true})
-   assert.ok(p.ground)
-   assert.equal(p.y,street(p.x))
- }
+import { street } from '../src/settlement.js'
+test('street collision follows the visible slope in either direction', () => {
+  const p = player(900)
+  for (const dir of ['right', 'left'])
+    for (let i = 0; i < 460; i++) {
+      simulate(p, 1, { [dir]: true, run: true })
+      assert.ok(p.ground)
+      assert.equal(p.y, street(p.x))
+    }
 })

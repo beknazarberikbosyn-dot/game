@@ -1,11 +1,11 @@
-import {cameraStep} from './camera.js'
-import {script,durations,events,performanceCues,markers} from './story.js'
-export {script,durations}
-import {weather,weatherStep,shock} from './weather.js'
-import {population,residents} from './residents.js'
-import {street,settlement} from './settlement.js'
-import {fleet,machines,posts} from './machines.js'
-import {actor,directPlayer} from './animation.js'
+import { cameraStep } from './camera.js'
+import { script, durations, events, performanceCues, markers } from './story.js'
+export { script, durations }
+import { weather, weatherStep, shock } from './weather.js'
+import { population, residents } from './residents.js'
+import { street, settlement } from './settlement.js'
+import { fleet, machines, posts } from './machines.js'
+import { actor, directPlayer } from './animation.js'
 // Coordinates are measured at the centre of the feet, Y grows downwards.
 export const floor = 288,
   tick = 1 / 120
@@ -106,7 +106,7 @@ export function valid(s) {
 }
 export function player(x) {
   return {
-    ...actor('flock','flock',x,floor),
+    ...actor('flock', 'flock', x, floor),
     vx: 0,
     vy: 0,
     ground: true,
@@ -141,14 +141,15 @@ export function move(p, held, pressed, walls, bounds, dt, sound) {
   const oldX = p.x,
     oldY = p.y
   p.x = clamp(p.x + p.vx * dt, ...bounds)
-  if (p.x===oldX) p.vx=0
+  if (p.x === oldX) p.vx = 0
   for (const [x, y, width] of walls) {
     if (oldY <= y || p.x + 8 <= x || p.x - 8 >= x + width) continue
     p.x = oldX < x ? x - 8 : x + width + 8
     p.vx = 0
   }
-  let support = walls===villageWalls?street(p.x):floor
-  if(p.ground&&walls===villageWalls&&oldY>=street(oldX)-.01)p.y=support
+  let support = walls === villageWalls ? street(p.x) : floor
+  if (p.ground && walls === villageWalls && oldY >= street(oldX) - 0.01)
+    p.y = support
   for (const [x, y, width] of walls)
     if (p.x + 8 > x && p.x - 8 < x + width && oldY <= y)
       support = Math.min(support, y)
@@ -172,40 +173,38 @@ export function move(p, held, pressed, walls, bounds, dt, sound) {
   }
 }
 export const walls = [[480, 256, 64]]
-const villageWalls=walls
+const villageWalls = walls
 export const cover = [230, 485, 745, 980, 1240, 1420]
 const debris = [
   [600, 256, 48],
   [1090, 256, 48],
 ]
-const obstacles=[...debris, ...cover.map(x=>[x-28,255,56])]
-export const beams=posts
+const obstacles = [...debris, ...cover.map((x) => [x - 28, 255, 56])]
+export const beams = posts
 export function watch() {
   return { state: 'patrol', heat: 0, wait: 0, target: 0, eye: 0, hidden: false }
 }
 export function scan(ai, p, time, dt, guard) {
-  const origin = guard?.post ?? beams.reduce((a, b) =>
-    Math.abs(a - p.x) < Math.abs(b - p.x) ? a : b,
-  )
+  const origin =
+    guard?.post ??
+    beams.reduce((a, b) => (Math.abs(a - p.x) < Math.abs(b - p.x) ? a : b))
   ai.eye = origin
   const sweep = origin + Math.sin(time * 1.25 + origin) * 230
   ai.target =
     ai.state === 'alarm' ? p.x : ai.state === 'search' ? ai.target : sweep
-  const [eye,top]=guard?.lens??[origin,54]
-  const head = p.y - (p.crouch?23:38)
-  const depth=(head-top)/(floor-top)
-  const inBeam=Math.abs(p.x-(eye+(ai.target-eye)*depth))<103*depth
+  const [eye, top] = guard?.lens ?? [origin, 54]
+  const head = p.y - (p.crouch ? 23 : 38)
+  const depth = (head - top) / (floor - top)
+  const inBeam = Math.abs(p.x - (eye + (ai.target - eye) * depth)) < 103 * depth
   // Project the sightline at each wall or stone between the sensor and the head.
-  const blocked = obstacles.some(
-    ([x, y, w]) => {
-      const edge = clamp(p.x, x, x + w)
-      if (edge === p.x) return head >= y
-      return (
-        (p.x - edge) * (eye - edge) < 0 &&
-        head + ((top - head) * (edge - p.x)) / (eye - p.x) >= y
-      )
-    },
-  )
+  const blocked = obstacles.some(([x, y, w]) => {
+    const edge = clamp(p.x, x, x + w)
+    if (edge === p.x) return head >= y
+    return (
+      (p.x - edge) * (eye - edge) < 0 &&
+      head + ((top - head) * (edge - p.x)) / (eye - p.x) >= y
+    )
+  })
   ai.hidden = blocked
   const moving = Math.abs(p.vx) > 6 || !p.ground
   if (ai.state === 'alarm') {
@@ -237,23 +236,26 @@ export class World {
   constructor(stage, emit) {
     this.emit = emit
     this.time = 0
-    this.town=settlement(stage)
-    this.people=population()
-    if(stage>=8)for(const a of this.people.city)a.active=false
-    this.fleet=fleet()
-    this.fx=weather()
-    this.invasion=stage===6?durations.arrival:0
-    if(stage===6){
-      for(const a of this.people.villagers){a.x=a.refuge;a.active=false}
-      for(const a of this.fleet.ships){
-        a.drop=1
-        a.x=a.port+(this.invasion-a.delay-8)*10
-        a.cargo.clock=this.invasion-a.delay-6.7
-        a.cargo.steps=Math.floor(a.cargo.clock/1.8+.2)
-        a.cargo.x=a.port+Math.sin(13.4)*4+7*a.cargo.clock
+    this.town = settlement(stage)
+    this.people = population()
+    if (stage >= 8) for (const a of this.people.city) a.active = false
+    this.fleet = fleet()
+    this.fx = weather()
+    this.invasion = stage === 6 ? durations.arrival : 0
+    if (stage === 6) {
+      for (const a of this.people.villagers) {
+        a.x = a.refuge
+        a.active = false
+      }
+      for (const a of this.fleet.ships) {
+        a.drop = 1
+        a.x = a.port + (this.invasion - a.delay - 8) * 10
+        a.cargo.clock = this.invasion - a.delay - 6.7
+        a.cargo.steps = Math.floor(a.cargo.clock / 1.8 + 0.2)
+        a.cargo.x = a.port + Math.sin(13.4) * 4 + 7 * a.cargo.clock
       }
     }
-    this.lens={x:320,y:180,zoom:1}
+    this.lens = { x: 320, y: 180, zoom: 1 }
     this.start(stage)
   }
   start(stage) {
@@ -270,37 +272,68 @@ export class World {
     if ([0, 1, 2, 7, 8].includes(stage)) this.bounds[1] = stages[stage][1] + 66
     this.maxCam = this.room ? 0 : stage < 7 ? 1280 : 2160
     this.p = player(stages[stage][0])
-    directPlayer(this,0)
+    directPlayer(this, 0)
     if (stage === 6) this.p.face = -1
     this.cam = clamp(this.p.x - 300, 0, this.maxCam)
-    for(const g of this.fleet.guards){
-      g.sensor=watch()
-      g.sensor.eye=g.sensor.target=g.post
+    for (const g of this.fleet.guards) {
+      g.sensor = watch()
+      g.sensor.eye = g.sensor.target = g.post
     }
-    this.ai=this.fleet.guards[0].sensor
+    this.ai = this.fleet.guards[0].sensor
     this.cut = ''
     this.line = -1
     this.elapsed = 0
     this.fade = 0.36
     this.girl = this.p.x - 40
     this.note = this.activity = null
-    if(stage===9)this.people.cast.daughter.x=this.girl
+    if (stage === 9) this.people.cast.daughter.x = this.girl
     this.finished = stage === 11
-    this.direction=null;this.inside=this.room;this.actorX=this.p.x;this.actorY=this.p.y
+    this.direction = null
+    this.inside = this.room
+    this.actorX = this.p.x
+    this.actorY = this.p.y
   }
-  get breakTime(){return markers.mages}
-  get impactTime(){return markers.crush}
-  get struggle(){return this.elapsed>5&&this.elapsed<10?Math.sin((this.elapsed-5)*Math.PI/5)*(.46+.15*Math.sin(this.elapsed*5)):0}
-  strike(x,y,k){shock(this,x,y,k);this.emit('tread',{x,y,k})}
+  get breakTime() {
+    return markers.mages
+  }
+  get impactTime() {
+    return markers.crush
+  }
+  get struggle() {
+    return this.elapsed > 5 && this.elapsed < 10
+      ? Math.sin(((this.elapsed - 5) * Math.PI) / 5) *
+          (0.46 + 0.15 * Math.sin(this.elapsed * 5))
+      : 0
+  }
+  strike(x, y, k) {
+    shock(this, x, y, k)
+    this.emit('tread', { x, y, k })
+  }
   get near() {
     return this.p.ground && Math.abs(this.p.x - stages[this.stage][1]) <= 44
   }
   get extra() {
     if (!this.p.ground) return null
-    if(this.stage<2&&!this.people.dog.called&&Math.abs(this.p.x-this.people.dog.x)<56)
-      return ['Флок • Сюда, дружок! Отдай ей ленту.', 'Flock • Over here! Give her back the ribbon.', 'whistle','Свистнуть','Whistle']
-    if(this.stage<3&&!this.town.sprout&&Math.abs(this.p.x-1130)<40)
-      return ['Чародей • Приложи ладонь к коре. Слышишь, как под ней бежит вода?', 'Mage • Put your palm against the bark. Can you hear the water running beneath it?', 'branch','Коснуться ветки','Touch the branch']
+    if (
+      this.stage < 2 &&
+      !this.people.dog.called &&
+      Math.abs(this.p.x - this.people.dog.x) < 56
+    )
+      return [
+        'Флок • Сюда, дружок! Отдай ей ленту.',
+        'Flock • Over here! Give her back the ribbon.',
+        'whistle',
+        'Свистнуть',
+        'Whistle',
+      ]
+    if (this.stage < 3 && !this.town.sprout && Math.abs(this.p.x - 1130) < 40)
+      return [
+        'Чародей • Приложи ладонь к коре. Слышишь, как под ней бежит вода?',
+        'Mage • Put your palm against the bark. Can you hear the water running beneath it?',
+        'branch',
+        'Коснуться ветки',
+        'Touch the branch',
+      ]
     if (this.room && Math.abs(this.p.x - 425) < 33)
       return ['Дедушка тихо дышит.', 'Grandfather breathes softly.']
     if (this.stage < 3 && Math.abs(this.p.x - 645) < 33)
@@ -308,10 +341,17 @@ export class World {
         'На колодце вырезана развилка, как на моём воротнике.',
         'The well bears the same forked branch as my collar.',
       ]
-    if (this.stage === 7 && !this.people.cast.child.rescued && Math.abs(this.p.x - 860) < 35)
+    if (
+      this.stage === 7 &&
+      !this.people.cast.child.rescued &&
+      Math.abs(this.p.x - 860) < 35
+    )
       return [
         'Флок • Выходите за мной, пока он отвернулся!',
-        'Flock • Follow me while it looks away!', 'rescue', 'Позвать ребёнка','Call the child',
+        'Flock • Follow me while it looks away!',
+        'rescue',
+        'Позвать ребёнка',
+        'Call the child',
       ]
   }
   advance() {
@@ -329,9 +369,10 @@ export class World {
       if (next === 6) this.p.face = -1
       this.girl = next === 9 ? this.people.cast.daughter.x : girl
     }
-    if(next===1)this.departure={x:this.p.x+30,y:this.p.y-18,time:this.time}
-    if(next===3)this.cinematic('welcome')
-    if(next===9)this.p.x=1883
+    if (next === 1)
+      this.departure = { x: this.p.x + 30, y: this.p.y - 18, time: this.time }
+    if (next === 3) this.cinematic('welcome')
+    if (next === 9) this.p.x = 1883
     this.emit('save', snapshot(next))
   }
   cinematic(id) {
@@ -341,27 +382,30 @@ export class World {
     this.emit(id)
   }
   interact() {
-    if(this.cut)return
+    if (this.cut) return
     if (this.note) {
       this.note = this.activity = null
       return
     }
-    if(this.stage===0&&this.near&&this.line<0){this.cinematic('letter');return}
+    if (this.stage === 0 && this.near && this.line < 0) {
+      this.cinematic('letter')
+      return
+    }
     if (this.line < 0 && !this.near) {
       this.note = this.extra
       if (this.note) {
         this.p.vx = 0
-        this.activity=this.note[2]
-        if(this.activity==='whistle'){
-          this.people.dog.called=true
+        this.activity = this.note[2]
+        if (this.activity === 'whistle') {
+          this.people.dog.called = true
           this.emit('whistle')
-        }else if(this.activity==='branch'){
-          this.p.face=this.p.x<1130?1:-1
-          this.town.sprout={time:this.time}
+        } else if (this.activity === 'branch') {
+          this.p.face = this.p.x < 1130 ? 1 : -1
+          this.town.sprout = { time: this.time }
           this.emit('roots')
-        }else if(this.activity==='rescue'){
-          this.people.cast.child.rescued=true
-        }else this.emit('use')
+        } else if (this.activity === 'rescue') {
+          this.people.cast.child.rescued = true
+        } else this.emit('use')
       }
       return
     }
@@ -370,36 +414,50 @@ export class World {
     this.p.face = 1
     if (script[this.stage]?.[++this.line]) return
     this.line = -1
-    const id = { 5: 'arrival', 6: 'crush', 7: 'mages',8:'farewell', 9: 'river', 10: 'end' }[
-      this.stage
-    ]
+    const id = {
+      5: 'arrival',
+      6: 'crush',
+      7: 'mages',
+      8: 'farewell',
+      9: 'river',
+      10: 'end',
+    }[this.stage]
     if (id) this.cinematic(id)
     else this.advance()
   }
   update(dt, held, pressed) {
     if (this.finished) return
-    this.simulate(dt,held,pressed)
-    weatherStep(this,dt)
-    machines(this,dt)
+    this.simulate(dt, held, pressed)
+    weatherStep(this, dt)
+    machines(this, dt)
     performanceCues(this)
-    cameraStep(this,dt)
-    residents(this,dt)
-    if(this.stage>=7 || this.cut==='crush'&&this.elapsed>=this.impactTime){
-      for(const a of this.town.buildings)a.damage=Math.max(a.damage,a.x===1280?2:1)
+    cameraStep(this, dt)
+    residents(this, dt)
+    if (
+      this.stage >= 7 ||
+      (this.cut === 'crush' && this.elapsed >= this.impactTime)
+    ) {
+      for (const a of this.town.buildings)
+        a.damage = Math.max(a.damage, a.x === 1280 ? 2 : 1)
     }
-    directPlayer(this,dt)
+    directPlayer(this, dt)
   }
-  simulate(dt,held,pressed){
+  simulate(dt, held, pressed) {
     this.time += dt
     this.fade = Math.max(0, this.fade - dt)
     if (this.cut) {
       const last = this.elapsed
       this.elapsed += dt
-      events(this,last,dt)
+      events(this, last, dt)
       if (this.elapsed >= durations[this.cut]) {
-        if(this.cut==='letter'){this.cut='';this.line=0;this.p.face=1}
-        else if(this.cut==='welcome'){this.cut='';this.p.vx=0}
-        else if (this.cut === 'caught') this.start(7)
+        if (this.cut === 'letter') {
+          this.cut = ''
+          this.line = 0
+          this.p.face = 1
+        } else if (this.cut === 'welcome') {
+          this.cut = ''
+          this.p.vx = 0
+        } else if (this.cut === 'caught') this.start(7)
         else if (this.cut === 'end') {
           this.advance()
           this.finished = true
@@ -418,18 +476,23 @@ export class World {
       (1 - Math.exp(-5 * dt))
     if (this.stage === 7) {
       // Keep each search at its own watchtower when two cones overlap.
-      let priority=-Infinity
-      for(const guard of this.fleet.guards){
-        const ai=guard.sensor, previous=ai.state
-        if(scan(ai,this.p,this.time,dt,guard)){
-          this.ai=ai
+      let priority = -Infinity
+      for (const guard of this.fleet.guards) {
+        const ai = guard.sensor,
+          previous = ai.state
+        if (scan(ai, this.p, this.time, dt, guard)) {
+          this.ai = ai
           this.cinematic('caught')
           break
         }
-        if(previous!==ai.state&&ai.state==='alert')this.emit('servo',{x:ai.eye})
-        if(previous!==ai.state&&ai.state==='alarm')this.emit('alarm')
-        const score=ai.heat*10000-Math.abs(guard.post-this.p.x)
-        if(score>priority){this.ai=ai;priority=score}
+        if (previous !== ai.state && ai.state === 'alert')
+          this.emit('servo', { x: ai.eye })
+        if (previous !== ai.state && ai.state === 'alarm') this.emit('alarm')
+        const score = ai.heat * 10000 - Math.abs(guard.post - this.p.x)
+        if (score > priority) {
+          this.ai = ai
+          priority = score
+        }
       }
     }
     if (this.stage === 9)

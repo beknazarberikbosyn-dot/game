@@ -1,94 +1,115 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {giant,articulate} from '../src/machines.js'
-import {World,tick} from '../src/world.js'
-test('plant, swing, step over and crushing keep both leg lengths and one impact per step',()=>{
- const g=giant('test',0,288)
- const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
- let impacts=0,prior
- g.vx=15
- for(let i=0;i<216*10;i++){
-   g.clock=i*tick;g.x=g.vx*g.clock
-   g.high=i>800;g.stomp=i>1700?.7:0
-   articulate(g,tick,()=>impacts++)
-   for(const {hip,knee,ankle} of g.feet){
-     assert.ok(Math.abs(dist(hip,knee)-64)<1e-6)
-     assert.ok(Math.abs(dist(knee,ankle)-64)<1e-6)
-     assert.ok(ankle[1]<=-19+1e-6)
-   }
-   const planted=g.feet[Math.floor(i/216)%2?0:1].ankle[0]+g.x
-   if(i%216)assert.ok(Math.abs(planted-prior)<1e-6)
-   prior=planted
- }
- assert.equal(impacts,10)
+import { giant, articulate } from '../src/machines.js'
+import { World, tick } from '../src/world.js'
+test('plant, swing, step over and crushing keep both leg lengths and one impact per step', () => {
+  const g = giant('test', 0, 288)
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+  let impacts = 0,
+    prior
+  g.vx = 15
+  for (let i = 0; i < 216 * 10; i++) {
+    g.clock = i * tick
+    g.x = g.vx * g.clock
+    g.high = i > 800
+    g.stomp = i > 1700 ? 0.7 : 0
+    articulate(g, tick, () => impacts++)
+    for (const { hip, knee, ankle } of g.feet) {
+      assert.ok(Math.abs(dist(hip, knee) - 64) < 1e-6)
+      assert.ok(Math.abs(dist(knee, ankle) - 64) < 1e-6)
+      assert.ok(ankle[1] <= -19 + 1e-6)
+    }
+    const planted = g.feet[Math.floor(i / 216) % 2 ? 0 : 1].ankle[0] + g.x
+    if (i % 216) assert.ok(Math.abs(planted - prior) < 1e-6)
+    prior = planted
+  }
+  assert.equal(impacts, 10)
 })
-test('airships fly nose first independently of the camera and set cargo on the ground',()=>{
- const w=new World(5,()=>{})
- w.cinematic('arrival')
- for(let i=0;i<940;i++){
-   w.cam=i%2?10:650;w.update(tick,{},{})
-   for(const a of w.fleet.ships)assert.ok(a.vx*a.face>=0)
- }
- for(const a of w.fleet.ships){
-   assert.equal(a.drop,1)
-   assert.equal(a.cargo.y,259)
- }
+test('airships fly nose first independently of the camera and set cargo on the ground', () => {
+  const w = new World(5, () => {})
+  w.cinematic('arrival')
+  for (let i = 0; i < 940; i++) {
+    w.cam = i % 2 ? 10 : 650
+    w.update(tick, {}, {})
+    for (const a of w.fleet.ships) assert.ok(a.vx * a.face >= 0)
+  }
+  for (const a of w.fleet.ships) {
+    assert.equal(a.drop, 1)
+    assert.equal(a.cargo.y, 259)
+  }
 })
-import {spatial} from '../src/audio.js'
-test('sound pans toward its source and decays symmetrically with distance',()=>{
- const a=spatial(10,200),b=spatial(390,200)
- assert.equal(a.pan,-b.pan)
- assert.equal(a.volume,b.volume)
- assert.ok(a.volume<spatial(180,200).volume)
+import { spatial } from '../src/audio.js'
+test('sound pans toward its source and decays symmetrically with distance', () => {
+  const a = spatial(10, 200),
+    b = spatial(390, 200)
+  assert.equal(a.pan, -b.pan)
+  assert.equal(a.volume, b.volume)
+  assert.ok(a.volume < spatial(180, 200).volume)
 })
-test('camera pans towards the convoy without moving the player',()=>{
- const w=new World(5,()=>{})
- w.p.x=1634;w.cinematic('arrival')
- for(let i=0;i<470;i++)w.update(tick,{},{})
- assert.ok(w.lens.y<180&&w.lens.zoom>1)
- assert.equal(w.p.x,1634)
-})
-
-test('crossing a patrol boundary does not transfer the first guard’s alarm',()=>{
- const w=new World(7,()=>{})
- const [first,second]=w.fleet.guards
- first.sensor.state='alarm'
- first.sensor.wait=1
- first.sensor.heat=1
- w.p.x=755
- w.update(tick,{},{})
- assert.equal(first.state,'alarm')
- assert.equal(first.target,w.p.x)
- assert.equal(second.state,'scan')
- assert.notEqual(second.target,w.p.x)
- assert.equal(w.ai,first.sensor)
+test('camera pans towards the convoy without moving the player', () => {
+  const w = new World(5, () => {})
+  w.p.x = 1634
+  w.cinematic('arrival')
+  for (let i = 0; i < 470; i++) w.update(tick, {}, {})
+  assert.ok(w.lens.y < 180 && w.lens.zoom > 1)
+  assert.equal(w.p.x, 1634)
 })
 
-test('a resumed invasion never repeats the release of cargo or evacuation',()=>{
- const events=[]
- const w=new World(6,id=>events.push(id))
- w.update(tick,{},{})
- for(const ship of w.fleet.ships){
-   assert.equal(ship.state,'released')
-   assert.equal(ship.cargo.y,259)
-   assert.ok(ship.cargo.x>ship.port)
- }
- assert.ok(w.people.villagers.every(a=>!a.active))
- assert.ok(!events.includes('tread'))
+test('crossing a patrol boundary does not transfer the first guard’s alarm', () => {
+  const w = new World(7, () => {})
+  const [first, second] = w.fleet.guards
+  first.sensor.state = 'alarm'
+  first.sensor.wait = 1
+  first.sensor.heat = 1
+  w.p.x = 755
+  w.update(tick, {}, {})
+  assert.equal(first.state, 'alarm')
+  assert.equal(first.target, w.p.x)
+  assert.equal(second.state, 'scan')
+  assert.notEqual(second.target, w.p.x)
+  assert.equal(w.ai, first.sensor)
 })
 
-test('a giant releases its recovering leg and a river crossing puts feet below the waterline',()=>{
- const w=new World(7,()=>{})
- w.cinematic('mages')
- const g=w.fleet.guards[2]
- for(let i=0;i<7*120;i++)w.update(tick,{},{})
- assert.equal(g.state,'resist')
- assert.ok(g.feet[1].ankle[1]<-19)
- for(let i=0;i<4*120;i++)w.update(tick,{},{})
- assert.equal(g.state,'recover')
- assert.equal(g.feet[1].ankle[1],-19)
- const bank=new World(9,()=>{})
- bank.cinematic('river')
- for(let i=0;i<11*120;i++)bank.update(tick,{},{})
- assert.ok(bank.fleet.ford.y>300)
+test('a resumed invasion never repeats the release of cargo or evacuation', () => {
+  const events = []
+  const w = new World(6, (id) => events.push(id))
+  w.update(tick, {}, {})
+  for (const ship of w.fleet.ships) {
+    assert.equal(ship.state, 'released')
+    assert.equal(ship.cargo.y, 259)
+    assert.ok(ship.cargo.x > ship.port)
+  }
+  assert.ok(w.people.villagers.every((a) => !a.active))
+  assert.ok(!events.includes('tread'))
+})
+
+test('a giant releases its recovering leg and a river crossing puts feet below the waterline', () => {
+  const w = new World(7, () => {})
+  w.cinematic('mages')
+  const g = w.fleet.guards[2]
+  for (let i = 0; i < 7 * 120; i++) w.update(tick, {}, {})
+  assert.equal(g.state, 'resist')
+  assert.ok(g.feet[1].ankle[1] < -19)
+  for (let i = 0; i < 4 * 120; i++) w.update(tick, {}, {})
+  assert.equal(g.state, 'recover')
+  assert.equal(g.feet[1].ankle[1], -19)
+  const bank = new World(9, () => {})
+  bank.cinematic('river')
+  for (let i = 0; i < 11 * 120; i++) bank.update(tick, {}, {})
+  assert.ok(bank.fleet.ford.y > 300)
+})
+
+test('moving into the first stride does not teleport the unloaded foot', () => {
+  const g = giant('start', 2165, 291, 0.91)
+  articulate(g, tick)
+  const prev = g.feet.map((f) => g.x + f.ankle[0] * g.scale)
+  g.vx = 17
+  for (let i = 0; i < 20; i++) {
+    g.x += tick * g.vx
+    g.clock += tick
+    articulate(g, tick)
+    for (const [j, foot] of g.feet.entries()) {
+      assert.ok(Math.abs(prev[j] - g.x - foot.ankle[0] * g.scale) < 1e-6)
+    }
+  }
 })

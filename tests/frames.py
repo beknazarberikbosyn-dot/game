@@ -1,16 +1,17 @@
 """Exercise the live modules across frame rates without modifying the game."""
+
 import os
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as api:
- b=api.chromium.launch(executable_path=os.getenv("CHROME","/usr/bin/chromium"))
- page=b.new_page(viewport={'width':960,'height':540})
- errors=[]
- page.on("pageerror",lambda e: errors.append(str(e)))
- page.on("console",lambda m:errors.append(m.text) if m.type=="error" else None)
- page.goto(os.getenv("GAME_URL","http://127.0.0.1:3000"))
- page.wait_for_selector('h1')
- page.evaluate("""async()=>{
+    b = api.chromium.launch(executable_path=os.getenv("CHROME", "/usr/bin/chromium"))
+    page = b.new_page(viewport={"width": 960, "height": 540})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.goto(os.getenv("GAME_URL", "http://127.0.0.1:3000"))
+    page.wait_for_selector("h1")
+    page.evaluate("""async()=>{
  const {World,tick,snapshot,valid}=await import('./src/world.js')
  const {renderer}=await import('./src/render.js')
  const draw=renderer(document.querySelector('canvas'))
@@ -60,17 +61,28 @@ with sync_playwright() as api:
    draw(w)
  }
  }""")
- for name,params in {
-    'bed':[3,318,'dialogue',2],'talk':[8,1866,'dialogue',2],'field':[0,120,'',1.5],'square':[1,695,'',3],'home':[3,300,'',3],
-    'landing':[5,1634,'arrival',7],'attack':[6,1280,'crush',5.8],
-    'ruin':[7,310,'',2],'spell':[7,1530,'mages',6],
-    'father':[8,1860,'',1],'shore':[9,2370,'river',7],'wake':[6,1280,'crush',16],'last':[10,2610,'end',5]}.items():
-    page.evaluate('args=>scene(...args)',params)
-    if os.getenv('SHOTS'):page.screenshot(path='/tmp/'+name+'.png')
- if os.getenv('BENCH'):
-    for stage in (0,7):
-       fps=page.evaluate('s=>bench(s)',stage)
-       print(f'1280x720, stage {stage}, mean {fps} FPS')
- assert not errors,errors
- print("Rendered checkpoints and scenes, 30/60/120 Hz simulation matched")
- b.close()
+    for name, params in {
+        "bed": [3, 318, "dialogue", 2],
+        "talk": [8, 1866, "dialogue", 2],
+        "field": [0, 120, "", 1.5],
+        "square": [1, 695, "", 3],
+        "home": [3, 300, "", 3],
+        "landing": [5, 1634, "arrival", 7],
+        "attack": [6, 1280, "crush", 5.8],
+        "ruin": [7, 310, "", 2],
+        "spell": [7, 1530, "mages", 6],
+        "father": [8, 1860, "", 1],
+        "shore": [9, 2370, "river", 7],
+        "wake": [6, 1280, "crush", 16],
+        "last": [10, 2610, "end", 5],
+    }.items():
+        page.evaluate("args=>scene(...args)", params)
+        if os.getenv("SHOTS"):
+            page.screenshot(path="/tmp/" + name + ".png")
+    if os.getenv("BENCH"):
+        for stage in (0, 7):
+            fps = page.evaluate("s=>bench(s)", stage)
+            print(f"1280x720, stage {stage}, mean {fps} FPS")
+    assert not errors, errors
+    print("Rendered checkpoints and scenes, 30/60/120 Hz simulation matched")
+    b.close()
