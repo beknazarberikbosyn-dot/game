@@ -1,6 +1,6 @@
 import { entity } from './animation.js'
 import { ease } from './machines.js'
-import { street } from './settlement.js'
+import { street, harbor } from './settlement.js'
 const { sin, cos, abs, floor, round } = Math
 const group = (n, init) => Array.from({ length: n }, (_, i) => init(i))
 export function weather() {
@@ -73,8 +73,8 @@ export function shock(w, x, y, k) {
   burst(w, x, y, 'dust', k < 0.7 ? 5 : 12, k)
   if ((w.cut === 'arrival' || w.stage === 6) && abs(x - 1280) >= 88)
     damage(w, x, 1)
-  if (w.stage === 7 && k > 0.5 && y < 260) damage(w, x, 2)
-  if (w.cut === 'river' && x >= 2272 && x <= 2464) splash(w, x)
+  if (w.stage === 7 && !w.cut && k > 0.5 && y < 260) damage(w, x, 2)
+  if (w.cut === 'river' && x >= harbor.quay && x <= harbor.shore) splash(w, x)
 }
 export function splash(w, x) {
   burst(w, x, 300, 'spray', 18)
@@ -202,7 +202,7 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
     c.save()
     c.fillStyle = '#130e283f'
     const people = w.stage < 7 ? w.people.villagers : w.people.city
-    for (const a of [...people, w.p]) {
+    for (const a of [...people, ...w.crowd.list, w.p]) {
       if (a.active && abs(a.x - w.cam - 320) < 370) {
         c.beginPath()
         c.ellipse(
@@ -221,10 +221,8 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
   }
   function water(w, ash, start, width) {
     const t = w.time
-    if (ash && (w.stage >= 10 || (w.cut === 'river' && w.elapsed >= 6)))
-      rect(start, 288, width, 12, '#342230')
     rect(start, 300, width, 60, ash ? '#163045c9' : '#176d93d9')
-    for (let i = 0; i < 60; i += 2) {
+    for (let i = 0; i < 60; i += ash ? 5 : 2) {
       const shimmer = sin(i * 32 + t * 3) * 6
       const slot = ash ? 60 + sin(t) * 17 : 106
       rect(
@@ -236,7 +234,7 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
       )
       rect(start, 300 + i, width, 1, ash ? '#15152c55' : '#2aa6ba88')
     }
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < width / 12; i++) {
       const x = (i * 83 + t * 9) % (width - 14)
       rect(
         start + x,
@@ -266,7 +264,7 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
           0,
           640,
           360,
-          w.stage >= 10 ? '#8a7799' : ash ? '#d69d9d' : '#92859b',
+          w.stage >= 10 ? '#8a7799' : ash ? '#d69d9d' : '#b8a3ad',
         )
         if (!ash)
           for (const a of w.fleet.ships) {
@@ -311,6 +309,10 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
           )
         }
         glow(cam + 465, 79, 270, '#ffca503d')
+        c.globalAlpha = 1
+        for (const a of w.town.buildings)
+          if (a.damage && a.x < 1500 && abs(a.x - cam - 320) < 470)
+            glow(a.x, 252, round(118 + sin(t * 9 + a.x) * 8), '#e8642266')
       } else {
         for (const a of w.town.buildings) {
           if (abs(a.x - cam - 320) > 470) continue
@@ -326,7 +328,7 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
       for (let i = 0; i < 180; i += reduced.matches ? 4 : 1) {
         const y = (i * 43 + t * (9 + (i % 21))) % 360
         const x =
-          ((i * 143 + t * (8 + (i % 9)) + sin(t * 2 + i) * 9) % 3290) - 200
+          ((i * 143 + t * (8 + (i % 9)) + sin(t * 2 + i) * 9) % 3860) - 200
         if (abs(x - cam - 320) > 339) continue
         rect(x, y, 2, 2, ash ? (i % 2 ? '#ffbb73' : '#c4a9a5') : '#fff19d')
         if (!ash && i % 3 === 0)

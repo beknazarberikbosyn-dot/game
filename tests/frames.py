@@ -74,7 +74,7 @@ with sync_playwright() as api:
         "father": [8, 1860, "", 1],
         "shore": [9, 2370, "river", 7],
         "wake": [6, 1280, "crush", 16],
-        "last": [10, 2610, "end", 5],
+        "last": [10, 3410, "end", 5],
     }.items():
         page.evaluate("args=>scene(...args)", params)
         if os.getenv("SHOTS"):

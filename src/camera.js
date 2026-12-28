@@ -39,10 +39,11 @@ export function cameraStep(w, dt) {
       break
     }
     case 'crush':
-      if (u < 3.4) {
-        x = 370
-        y = 229
-        zoom = 1.65 - 0.65 * ease((u - 2) / 1.4)
+      if (u < 7) {
+        // Rise with the falling dust, then hold the whole room for the blow.
+        x = 370 - 30 * ease((u - 3.4) / 1.4)
+        y = 229 - 49 * ease((u - 3.4) / 1.4)
+        zoom = 1.65 - 0.47 * ease((u - 3.4) / 1.4)
       } else if (u >= 7) {
         x = 210 + 191 * ease((u - 11) / 6) - 41 * ease((u - 18) / 5)
         y = 243
@@ -53,14 +54,19 @@ export function cameraStep(w, dt) {
           0.9 * ease((u - 23) / 4)
       }
       break
+    case 'escape':
+      x = w.p.x - cam + 14 + 40 * ease((u - 7) / 2)
+      y = 246 - 50 * ease((u - 4) / 3)
+      zoom = 2.1 - 0.75 * ease((u - 3.4) / 3) - 0.3 * ease((u - 7) / 2)
+      break
     case 'mages':
-      x = 1645 - cam - 211 * ease((u - 2.5) / 4) + 146 * ease((u - 8) / 4)
-      y = 242 - 77 * ease((u - 3) / 3) + 64 * ease((u - 10) / 3)
+      x = 1650 - cam - 130 * ease((u - 2.5) / 3) + 75 * ease((u - 10) / 1.5)
+      y = 242 - 77 * ease((u - 3) / 3) + 52 * ease((u - 10) / 1.5)
       zoom =
         1 +
         0.62 * ease(u / 2) -
         0.62 * ease((u - 2) / 3) +
-        0.25 * ease((u - 10) / 3)
+        0.42 * ease((u - 10) / 1.5)
       break
     case 'farewell':
       x = 1902 - cam
@@ -68,7 +74,7 @@ export function cameraStep(w, dt) {
       zoom = 1.93
       break
     case 'river':
-      x = w.actorX - cam
+      x = w.actorX - cam + 60 * ease((u - 1) / 2) * (1 - ease((u - 5) / 1))
       y = 240 - 92 * ease((u - 2) / 3) + 134 * ease((u - 6) / 2)
       zoom =
         1.72 -
@@ -82,6 +88,10 @@ export function cameraStep(w, dt) {
       zoom = 1 + 1.15 * ease(u / 4) - 1.15 * ease((u - 6) / 8)
       break
   }
+  if (s === 9 && line === 0) x = 2408 - cam
+  // The landscape follows Flock through scenes that cross half the village.
+  if (cut === 'escape')
+    w.cam = limit(w.p.x - 300 + 90 * ease((u - 7) / 2), 0, 1700)
   const lens = w.lens
   const k = 1 - Math.exp(-dt * 4.5)
   lens.zoom += (zoom - lens.zoom) * k

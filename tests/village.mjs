@@ -38,19 +38,65 @@ test('house cracks then collapses, fragments rebound and return to the bounded p
   }
   assert.ok(w.fx.particles.every((a) => !a.active))
 })
-test('the aftermath returns to the broken room before grief and the city', () => {
+test('the house falls around Flock without a single frame outside', () => {
   const w = new World(6, () => {})
   w.cinematic('crush')
   const poses = []
   for (let i = 0; i < 27 * 120; i++) {
     w.update(tick, {}, {})
-    if (w.elapsed > 9) assert.ok(w.inside)
+    assert.ok(w.inside)
     if (i % 120 === 0) poses.push(w.p.state)
   }
   assert.deepEqual(
     [...new Set(poses.slice(9))],
     ['down', 'hurt', 'look', 'walk', 'interact', 'grieve', 'cry'],
   )
+  while (w.cut === 'crush') w.update(tick, {}, {})
+  // Flock digs himself out and leaves on foot before the next chapter.
+  assert.equal(w.cut, 'escape')
+  const { x } = w.p
+  const seen = new Set()
+  while (w.cut === 'escape') {
+    w.update(tick, {}, {})
+    if (w.cut) {
+      assert.ok(!w.inside)
+      seen.add(w.p.state)
+      assert.ok(w.p.x > w.cam && w.p.x < w.cam + 640)
+      if (w.elapsed > 12.9) assert.ok(w.p.x > x + 600)
+    }
+  }
+  assert.ok(seen.has('crawl') && seen.has('run'))
+  assert.equal(w.stage, 7)
+})
+
+test('panic fills every street from the invasion to the pier', () => {
+  const visible = (w) =>
+    w.crowd.list.filter((a) => a.active && a.x > w.cam && a.x < w.cam + 640)
+  for (const [stage, x, least] of [
+    [6, 1500, 10],
+    [7, 700, 7],
+    [9, 2370, 20],
+  ]) {
+    const w = new World(stage, () => {})
+    w.p.x = x
+    w.cam = Math.min(w.maxCam, x - 300)
+    for (let i = 0; i < 20 * 120; i++) {
+      w.update(tick, {}, {})
+      if (i % 240 === 239)
+        assert.ok(visible(w).length >= least, stage + ': ' + visible(w).length)
+      assert.ok(w.crowd.list.every((a) => Number.isFinite(a.x + a.y)))
+    }
+  }
+  const w = new World(9, () => {})
+  w.p.x = 2370
+  for (let i = 0; i < 240; i++) w.update(tick, {}, {})
+  assert.ok(visible(w).length >= 20)
+  w.cinematic('river')
+  const berth = w.port.x
+  for (let i = 0; i < 5.8 * 120; i++) w.update(tick, {}, {})
+  assert.ok(w.port.x > berth + 300)
+  // The pier is clear of people before the wave tears it open.
+  assert.ok(visible(w).every((a) => a.x < 2334))
 })
 
 test('village detours and the rescue animate independently of progression', () => {

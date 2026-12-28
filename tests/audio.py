@@ -34,7 +34,7 @@ with sync_playwright() as api:
           for(const id of ['tread','step','foot','land','jump','page','use','jar','chip','break','impact','rumble','alarm','servo','caught','water','bucket','river','arrival','hatch','roots','mages','letter','crush','murmur','flock','farewell'])
             for(let i=0;i<4;i++)audio.event(id,{k:1,x:0})
           for(const key of Object.keys(clips))
-            if(!played.includes(key)&&!['village','brook','depth','engines','ruins'].includes(key))throw Error('unused '+key)
+            if(!played.includes(key)&&!['village','brook','depth','engines','ruins','panic'].includes(key))throw Error('unused '+key)
           Object.assign(audio,{sample,tone})
           audio.event('tread',{k:1,x:200})
           const output=await ctx.startRendering()

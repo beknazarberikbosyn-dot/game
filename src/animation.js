@@ -218,6 +218,15 @@ export function animate(a, next, emotion, dt) {
       back = -PI / 2
       head = 3
       break
+    case 'crawl':
+      // On hands and knees, one arm at a time.
+      back = 0.98 + 0.05 * sin(t * 4.4)
+      squat = 3
+      step = -4 + sin(t * 4.4) * 5
+      reach = -6 + 5 * sin(t * 4.4)
+      raise = -3
+      head = -2
+      break
     case 'sit':
       squat = 9
       step = 2

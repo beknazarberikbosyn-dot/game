@@ -70,10 +70,11 @@ export function articulate(g, dt, impact) {
       side === swing
         ? stride * ((n === 0 ? footPhase : 2 * footPhase - 1) - f)
         : stride * -f
-    const ankle = [
-      25 * side + offset,
-      -19 - height - (side === 1 ? stomp * 69 : 0),
-    ]
+    // A scripted step gives every foot a place in the world and a height.
+    const plant = g.plant?.[side === 1 ? 1 : 0]
+    const ankle = plant
+      ? [(plant[0] - g.x) / g.scale, -19 - plant[1]]
+      : [25 * side + offset, -19 - height - (side === 1 ? stomp * 69 : 0)]
     const knee = leg(hip, ankle, side)
     const roll = height > 0.01 ? sin(PI * 2 * footPhase) * 0.19 : 0
     g.feet[side === 1 ? 1 : 0] = { hip, knee, ankle, roll }
@@ -115,8 +116,26 @@ export function fleet() {
     anim: i * 0.41,
   }))
   const crusher = giant('crusher', 1180, 288, 4)
-  const ford = giant('ford', 2165, 291, 0.91)
+  // Waist-deep behind the steamer, wading towards the pier.
+  const ford = giant('ford', 2752, 334, 0.91)
   return { ships, guards, march, crusher, ford }
+}
+// The bound giant tears loose, steps over the roots and brings its foot down.
+export const treadmark = 1608
+export function trample(w, g) {
+  const u = w.elapsed,
+    end = w.breakTime
+  const near = ease((u - end + 2.6) / 0.95),
+    swing = ease((u - end + 1.65) / 1.1),
+    fall = Math.min(1, Math.max(0, (u - end + 0.5) / 0.5)) ** 2
+  g.x = 1410 + 50 * near + 66 * swing
+  g.plant = [
+    [1385 + 93 * near, 24 * sin(PI * near)],
+    [
+      1435 + (treadmark - 1435) * swing,
+      w.struggle * 30 + 76 * ease((u - end + 1.65) / 0.6) * (1 - fall),
+    ],
+  ]
 }
 export function machines(w, dt) {
   const { ships, guards, march, crusher, ford } = w.fleet
@@ -155,7 +174,9 @@ export function machines(w, dt) {
     }
   }
   if (w.cut === 'crush') {
-    crusher.stomp = 1 - ease((u - w.impactTime + 1.1) / 1.1)
+    // Room coordinates: the sole comes down on the bed through the roof.
+    crusher.x = 340
+    crusher.stomp = 1.45 * (1 - ease((u - w.impactTime + 0.5) / 0.5))
     crusher.state = 'crush'
     crusher.anim += dt
     articulate(crusher, dt)
@@ -165,7 +186,7 @@ export function machines(w, dt) {
     const engaged = s === 7 && !w.cut && g.sensor.state !== 'patrol'
     const trapped = w.cut === 'mages' && g.post === 1410
     g.anim += dt
-    g.stomp = trapped ? w.struggle : 0
+    if (trapped) trample(w, g)
     g.state = trapped
       ? u < w.breakTime
         ? 'resist'
@@ -174,7 +195,7 @@ export function machines(w, dt) {
         ? g.sensor.state
         : 'scan'
     const target = trapped
-      ? 1600
+      ? treadmark
       : engaged
         ? g.sensor.target
         : g.x + sin(w.time * 1.25 + g.post) * 230
@@ -196,14 +217,12 @@ export function machines(w, dt) {
     follow(ford, ford.x + sin(ford.anim) * 130, dt)
     articulate(ford, dt)
   }
-  if (w.cut === 'river' || s >= 10) {
-    ford.vx = 17
+  if (w.cut === 'river') {
+    ford.vx = -26
     ford.x += dt * ford.vx
     ford.anim += dt
     ford.clock += dt
-    ford.y =
-      291 + 34 * ease((ford.x - 2252) / 46) * (1 - ease((ford.x - 2424) / 50))
-    follow(ford, ford.x + sin(ford.anim * 0.74) * 140, dt)
+    follow(ford, u < 6 ? w.p.x : ford.x + sin(ford.anim * 0.74) * 140, dt)
     articulate(ford, dt, impact)
   }
 }
@@ -265,6 +284,23 @@ export function machinePainter(c, images, glow) {
     }
     c.restore()
   }
+  function limb({ hip, knee, ankle, roll }) {
+    segment(6, hip, knee)
+    segment(7, knee, ankle)
+    const side = Math.sign(hip[0])
+    piston(rotate(hip, 0, 0, 30), rotate(knee, 0, 0, 16), side)
+    part(8, ankle, 11, roll)
+    part(9, knee, 26, 0, 0.84)
+  }
+  // The near leg alone, for people and rooms that end up beneath it.
+  function heel(g) {
+    if (!g.hip) return
+    c.save()
+    c.translate(round(g.x), round(g.y))
+    c.scale(g.scale, g.scale)
+    limb(g.feet[1])
+    c.restore()
+  }
   function iron(g, beam = false, alarm = false) {
     if (!g.hip) return
     c.save()
@@ -287,14 +323,7 @@ export function machinePainter(c, images, glow) {
         }
       }
     }
-    for (const { hip, knee, ankle, roll } of g.feet) {
-      segment(6, hip, knee)
-      segment(7, knee, ankle)
-      const side = Math.sign(hip[0])
-      piston(rotate(hip, 0, 0, 30), rotate(knee, 0, 0, 16), side)
-      part(8, ankle, 11, roll)
-      part(9, knee, 26, 0, 0.84)
-    }
+    for (const foot of g.feet) limb(foot)
     part(10, g.hip, 31, g.tilt)
     for (const { shoulder, elbow, hand } of g.arms) {
       segment(3, shoulder, elbow)
@@ -360,5 +389,5 @@ export function machinePainter(c, images, glow) {
     iron(g)
     c.restore()
   }
-  return { iron, ship }
+  return { iron, ship, heel }
 }

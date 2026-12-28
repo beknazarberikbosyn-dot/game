@@ -1,5 +1,7 @@
 import { ease } from './machines.js'
 import { damage, splash, burst } from './weather.js'
+import { street } from './settlement.js'
+const span = (u, a, b) => ease((u - a) / (b - a))
 const names = {
   flock: ['Флок', 'Flock'],
   mother: ['Мама', 'Mother'],
@@ -7,6 +9,7 @@ const names = {
   apothecary: ['Аптекарь', 'Apothecary'],
   daughter: ['Девочка', 'Girl'],
   letter: ['Записка', 'Letter'],
+  sailor: ['Матрос', 'Sailor'],
 }
 const line = (speaker, pose, mood, ru, en) => [
   names[speaker][0] + ' • ' + ru,
@@ -189,6 +192,13 @@ export const script = {
   ],
   9: [
     line(
+      'sailor',
+      'point',
+      'angry',
+      'Назад! Сходни трещат! Мест больше нет!',
+      'Get back! The gangway’s cracking! There’s no more room!',
+    ),
+    line(
       'daughter',
       'point',
       'fear',
@@ -233,13 +243,14 @@ export const durations = {
   welcome: 3.5,
   arrival: 12,
   crush: 28,
-  mages: 15,
+  escape: 13,
+  mages: 18,
   farewell: 5,
   river: 16,
   end: 22,
   caught: 1.2,
 }
-export const markers = { crush: 6, mages: 10, arrival: 8, river: 6 }
+export const markers = { crush: 6, mages: 12.7, arrival: 8, river: 6 }
 const captions = {
   letter: [[1, 3, 'Ты от мамы?', 'Did Mother send you?']],
   welcome: [[0.65, 3.3, 'Мама? Я дома.', 'Mum? I’m home.']],
@@ -255,6 +266,8 @@ const captions = {
       'Ещё шажок. Вот так, дедушка…',
       'One more step. That’s it, Grandfather…',
     ],
+    [3.8, 5, 'Мама, потолок!..', 'Mum, the ceiling!..'],
+    [5, 6.1, 'Флок, назад!', 'Flock, get back!'],
     [12.3, 14.4, 'Мам?..', 'Mum?..'],
     [
       16.5,
@@ -270,6 +283,15 @@ const captions = {
       'Mother and Grandfather were gone.',
     ],
   ],
+  escape: [
+    [4.3, 6.6, 'Мама… Дедушка… Простите.', 'Mum… Grandfather… I’m sorry.'],
+    [
+      7,
+      9.6,
+      'Парень! Через мост, в город! Там пароход!',
+      'Boy! Over the bridge, to the town! There’s a steamer!',
+    ],
+  ],
   mages: [
     [
       0.3,
@@ -279,11 +301,18 @@ const captions = {
     ],
     [3, 5.2, 'Корни слышат нас. Вместе!', 'The roots hear us. Together!'],
     [8, 9.9, 'Держите!', 'Hold!'],
-    [12, 14.6, 'Никто из чародеев не уцелел.', 'None of the mages survived.'],
+    [10.4, 12.1, 'Не отступать! Щит!', 'Stand fast! Shield!'],
+    [14.8, 17.6, 'Никто из чародеев не уцелел.', 'None of the mages survived.'],
   ],
   farewell: [[1.7, 4.2, 'Папа…', 'Papa…']],
   river: [
-    [0.4, 3, 'Он поворачивается сюда.', 'It’s turning this way.'],
+    [0.3, 2.4, 'Руби концы! Отходим!', 'Cut the lines! Cast off!'],
+    [
+      3.2,
+      5.6,
+      'Он идёт прямо на причал!',
+      'It’s heading straight for the pier!',
+    ],
     [11.7, 15.6, 'Флок всплыл один.', 'Flock surfaced alone.'],
   ],
   end: [
@@ -302,26 +331,57 @@ export function events(w, last, dt) {
   const { elapsed: u, cut } = w
   const crossed = (n) => last < n && n <= u
   if (cut === 'crush') {
-    if (crossed(3.6)) {
-      damage(w, 1280, 1)
-      w.emit('rumble')
-    }
+    // Each distant tread shakes more dust from the rafters.
+    for (const [at, k] of [
+      [3.6, 0.5],
+      [4.5, 0.8],
+      [5.3, 1.1],
+    ])
+      if (crossed(at)) {
+        if (at === 3.6) damage(w, 1280, 1)
+        w.fx.shock = k
+        w.emit('rumble')
+      }
     if (crossed(6)) {
       damage(w, 1280, 2)
       w.fx.shock = 2
     }
     if (crossed(8.4)) w.emit('ring')
   }
+  if (cut === 'escape') {
+    if (crossed(0.5) || crossed(2.1)) {
+      w.emit('chip', { x: 1290 })
+      burst(w, 1284, street(1284) - 14, 'beam', 5, 0.5)
+    }
+    if (crossed(5.2) || crossed(10))
+      w.strike(crossed(10) ? 1180 : 1540, 259, 0.9)
+    if (crossed(6.9)) w.emit('murmur', { x: w.p.x })
+  }
   if (cut === 'mages') {
     if (crossed(3)) w.emit('roots')
-    if (crossed(10)) {
-      burst(w, 1510, 226, 'beam', 19)
-      w.fx.shock = 1.4
+    const end = markers.mages
+    if (crossed(4.6)) w.emit('mages')
+    // The roots snap, the near foot lands beside the mages, then on them.
+    if (crossed(end - 2.8)) {
+      burst(w, 1410, 276, 'beam', 14, 0.8)
+      w.emit('break', { x: 1410 })
+      w.fx.shock = 0.7
+    }
+    if (crossed(end - 1.65)) w.strike(1478, 288, 1)
+    if (crossed(end)) {
+      burst(w, 1610, 270, 'beam', 10, 0.9)
+      burst(w, 1610, 282, 'dust', 40, 2)
+      w.fx.shock = 1.8
       damage(w, 1610, 2)
     }
   }
   if (cut === 'river') {
-    if (crossed(6) || crossed(11)) splash(w, crossed(6) ? w.p.x : 2440)
+    if (crossed(1.1)) w.emit('river', { x: w.port.x })
+    if (crossed(6) || crossed(11.2)) splash(w, crossed(6) ? w.p.x : 3216)
+    if (crossed(5.9)) {
+      burst(w, 2394, 280, 'beam', 26, 1.2)
+      w.emit('break', { x: 2394 })
+    }
   }
   if (cut === 'arrival' && crossed(2.4)) w.emit('flock')
   if (cut === 'letter' && crossed(2)) w.emit('flock')
@@ -345,8 +405,7 @@ export function performanceCues(w) {
           : 'point',
       w.activity === 'rescue' ? 'fear' : 'smile',
     )
-  w.inside =
-    w.room || (s === 6 && (n >= 0 || (cut === 'crush' && (u < 3.4 || u >= 7))))
+  w.inside = w.room || (s === 6 && (n >= 0 || cut === 'crush'))
   w.actorX = w.inside && !w.room ? 294 : p.x
   w.actorY = p.y
   w.item = s === 2 ? 'jar' : s === 5 ? 'bucket' : null
@@ -379,7 +438,7 @@ export function performanceCues(w) {
     }
     if (s === 9) {
       daughter.face = 1
-      p.face = n === 0 ? 1 : -1
+      p.face = n <= 1 ? 1 : -1
     }
     if (who !== 'flock' && who !== 'letter')
       w.castCues[who] = pair(gesture, mood)
@@ -416,12 +475,21 @@ export function performanceCues(w) {
     mother.face = 1
     mother.x = 364 + 32 * ease(u / 3)
     p.face = 1
-    if (u < 3.4) {
-      w.castCues.grandfather = pair('bedTalk', 'worry')
+    if (u < 7) {
+      w.castCues.grandfather = pair('bedTalk', u < 3.6 ? 'worry' : 'fear')
       w.actorX = 332 + 38 * ease(u / 3)
       w.direction = pair('interact', 'fear')
-    } else if (u < 7) w.direction = pair('fear', 'fear')
-    else {
+      if (u > 3.6) w.direction = pair('surprise', 'surprise')
+      if (u > 3.8) w.castCues.mother = pair('look', 'fear')
+      if (u > 5) {
+        // Mother shoves Flock clear and stays beneath the beam herself.
+        w.actorX = 370 - 150 * span(u, 5.05, 5.75)
+        w.direction = pair(u < 5.7 ? 'fall' : 'hurt', 'fear')
+        mother.x = 396 - 30 * span(u, 4.7, 5.05)
+        mother.face = -1
+        w.castCues.mother = pair(u < 5.6 ? 'point' : 'fear', 'fear')
+      }
+    } else {
       w.castCues.mother = pair('down', 'pain')
       mother.y = 286
       mother.x = 419
@@ -443,14 +511,46 @@ export function performanceCues(w) {
                     : pair('cry', 'cry')
     }
   }
+  if (cut === 'escape') {
+    w.item = null
+    const run = Math.max(0, u - 7.3)
+    const old = p.x
+    p.x =
+      1264 +
+      34 * span(u, 0.4, 3.2) +
+      (run < 0.8 ? 95 * run * run : 60.8 + 152 * (run - 0.8))
+    p.vx = u > 7.3 ? 152 : (p.x - old) * 120
+    p.y = street(p.x)
+    w.actorY = p.y - 7 * (1 - span(u, 2.8, 3.4))
+    w.actorX = p.x
+    p.face = u > 4.3 && u < 6.4 ? -1 : 1
+    w.direction =
+      u < 3.1
+        ? pair('crawl', 'pain')
+        : u < 4.3
+          ? pair('hurt', 'pain')
+          : u < 6.4
+            ? pair('grieve', 'cry')
+            : u < 7.3
+              ? pair('look', 'fear')
+              : pair('run', 'fear')
+  }
   if (cut === 'mages') {
-    p.face = -1
+    // The mages wave Flock past them, so nobody hides the last stand.
+    const target = 1722
+    p.vx = u > 0.5 && p.x < target ? 128 : 0
+    p.x = Math.max(p.x, Math.min(target, p.x + p.vx / 120))
+    w.actorX = p.x
     w.direction =
       u < 4
         ? pair('look', 'worry')
-        : u < 10
+        : u < 11.2
           ? pair('surprise', 'fear')
           : pair('hide', 'pain')
+    if (p.vx) {
+      p.face = 1
+      w.direction = pair('run', 'fear')
+    } else p.face = -1
   }
   if (cut === 'farewell') {
     w.actorX = 1856 + 27 * ease(u / 4)
@@ -466,7 +566,10 @@ export function performanceCues(w) {
     const swim = ease((u - 6) / 1.1),
       out = ease((u - 11) / 3.8)
     w.actorY = 288 + 59 * (swim - out)
-    w.actorX = p.x + (2490 - p.x) * out
+    // The current carries Flock out of sight and on to the far bank.
+    if (u >= 10.8) p.x = 3290
+    w.actorX = u < 10.8 ? p.x + 40 * span(u, 6.5, 10.8) : 3196 + 94 * out
+    if (u >= 10.8) w.cam = 2960
     w.direction =
       u < 4
         ? pair('interact', 'worry')

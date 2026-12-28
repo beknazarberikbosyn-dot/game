@@ -78,13 +78,15 @@ test('ordered interactions, cutscenes, completion and validated checkpoints', ()
     w.p.x = stages[i][1]
     for (let action = 0; action < 15 && w.stage === i; action++) {
       w.interact()
-      for (let j = 0; j < 3600 && w.cut; j++) w.update(tick, {}, {})
+      for (let j = 0; j < 6000 && w.cut; j++) w.update(tick, {}, {})
       assert.equal(w.cut, '')
     }
     assert.equal(w.stage, i + 1)
   }
   assert.ok(w.finished && saves.every(valid))
   assert.equal(saves.length, 11)
+  // A checkpoint from before the harbour was built still opens.
+  assert.ok(valid({ ...snapshot(10), x: 2490 }))
   assert.ok(!valid({ ...snapshot(2), x: NaN }) && !valid(snapshot(1).stage))
 })
 

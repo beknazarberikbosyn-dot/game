@@ -132,6 +132,16 @@ clip(
     "engines", 9, (13, 3, 0.68, 0.87), (14, 6, 0.6, 0.42), (28, 1, 0.9, 0.35), loop=True
 )
 clip("ruins", 10, (28, 5, 0.9, 0.76), (2, 1, 0.31, 0.23), loop=True)
+# A street in flight: the park voices overlap, some of them hurried and higher.
+clip(
+    "panic",
+    9,
+    (33, 6, 1.24, 1),
+    (33, 21, 1.12, 0.85),
+    (33, 14, 1.37, 0.62),
+    (33, 2, 0.93, 0.5),
+    loop=True,
+)
 
 subprocess.run(
     [
