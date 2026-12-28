@@ -35,7 +35,7 @@ export function damage(w,x,amount){
 }
 export function shock(w,x,y,k){
  w.fx.shock=Math.max(w.fx.shock,k)
- burst(w,x,y,'dust',12,k)
+ burst(w,x,y,'dust',k<.7?5:12,k)
  if(w.cut==='arrival'||w.stage===6)damage(w,x,1)
  if(w.stage===7&&k>.5&&y<260)damage(w,x,2)
  if(w.cut==='river')splash(w,x)
@@ -131,7 +131,7 @@ export function atmosphere({c,images,rect,path,sprite,glow}){
  }
  function water(w,ash,start,width){
    const t=w.time
-   rect(start,300,width,60,ash?'#163045c9':'#176d93')
+   rect(start,288,width,12,'#342230');rect(start,300,width,60,ash?'#163045c9':'#176d93')
    for(let i=0;i<60;i+=2){
      const shimmer=sin(i*32+t*3)*6
      const slot=ash?60+sin(t)*17:106
@@ -205,7 +205,7 @@ export function atmosphere({c,images,rect,path,sprite,glow}){
        const a=fx.particles[j]
        if(!a.active||abs(a.x-cam-320)>392||reduced.matches&&j%3)continue
        c.globalAlpha=1-a.anim/a.life
-       if(a.state==='dust')glow(a.x,a.y,18,'#f7c29aa0')
+       if(a.state==='dust')glow(a.x,a.y,12,'#bb987545')
        if(a.state==='spray')rect(a.x,a.y,3,3,'#ffcbaa')
        if(a.state==='beam'){
          c.save();c.translate(a.x,a.y);c.rotate(a.vy===0?0:a.anim*a.vx*.04)

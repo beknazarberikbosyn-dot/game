@@ -65,7 +65,7 @@ export function fleet(){
  const guards=posts.map((x,i)=>giant('watch'+i,x,288))
  const march=[0,1,2,3].map(i=>giant('march'+i,150+i*760,234,.55))
  const crusher=giant('crusher',1180,288,4)
- const ford=giant('ford',2240,291,.91)
+ const ford=giant('ford',2165,291,.91)
  return {ships,guards,march,crusher,ford}
 }
 export function machines(w,dt){
@@ -117,8 +117,11 @@ export function machines(w,dt){
    g.high=g.x%380<80
    follow(g,g.x+sin(g.clock)*140,dt);articulate(g,dt,impact)
  }
+ if(s===9&&!w.cut){
+   ford.anim+=dt;follow(ford,ford.x+sin(ford.anim)*130,dt);articulate(ford,dt)
+ }
  if(w.cut==='river'||s>=10){
-   ford.vx=15;ford.x+=dt*ford.vx;ford.anim+=dt;ford.clock+=dt
+   ford.vx=17;ford.x+=dt*ford.vx;ford.anim+=dt;ford.clock+=dt
    follow(ford,ford.x+sin(ford.anim*.74)*140,dt);articulate(ford,dt,impact)
  }
 }

@@ -1,16 +1,25 @@
 // Original synthesis. The audio clock only starts after a user gesture.
+export function spatial(x,listener){
+  const distance=x-listener
+  return {pan:Math.max(-1,Math.min(1,distance/360)),volume:1/(1+(distance/173)**2)}
+}
 export class Audio {
   constructor(prefs) {
     this.p = prefs
     this.next = 0
     this.beat = 0
+    this.ambient=0
+    this.ear=0
+    this.voices=0
   }
   unlock() {
     if (!window.AudioContext) return
     if (!this.ctx) {
       const c = (this.ctx = new AudioContext())
       this.master = c.createGain()
-      this.master.connect(c.destination)
+      const compressor=c.createDynamicsCompressor()
+      this.master.connect(compressor)
+      compressor.connect(c.destination)
       this.fx = c.createGain()
       this.fx.connect(this.master)
       this.music = c.createGain()
@@ -31,9 +40,9 @@ export class Audio {
         0.025,
       )
   }
-  tone(hz, end, len, vol, kind = 'sine', out = this.fx, delay = 0) {
+  tone(hz, end, len, vol, kind = 'sine', out = this.fx, delay = 0, pan = 0) {
     const c = this.ctx
-    if (!c || this.p.muted) return
+    if (!c || this.p.muted || this.voices>=52 || vol<.001) return
     const time = c.currentTime + delay,
       gain = c.createGain()
     let source, tune
@@ -56,12 +65,45 @@ export class Audio {
     gain.gain.setValueAtTime(0, time)
     gain.gain.linearRampToValueAtTime(vol, time + Math.min(0.04, len * 0.18))
     gain.gain.exponentialRampToValueAtTime(0.0001, time + len)
-    gain.connect(out)
+    if(pan&&c.createStereoPanner){
+      const stereo=c.createStereoPanner()
+      stereo.pan.value=pan
+      gain.connect(stereo);stereo.connect(out)
+    }else gain.connect(out)
+    this.voices++
+    source.onended=()=>{this.voices--}
     source.start(time)
     source.stop(time + len)
   }
-  event(id) {
+  event(id,source) {
+    const {pan,volume}=spatial(source?.x??this.ear,this.ear)
+    if(volume<.025)return
+    const note=(a,b,len,vol,type,offset=0)=>this.tone(a,b,len,vol*volume,type,this.fx,offset,pan)
+    if(id==='tread'){
+      const amp=source.k
+      note(270,80,.53,.17*amp,'triangle')
+      note(90,27,1.35,.61*amp,'sine',.075)
+      note(1430,151,.68,.3*amp,'noise',.09)
+      note(660,330,.4,.076*amp,'sine',.24)
+      note(3340,880,.82,.1*amp,'noise',.39)
+    }
+    if(id==='murmur'){
+      // A voiced formant and a short consonant per syllable.
+      for(let j=0;j<4;j++){
+        const f=127+(source.x*17+j*43)%87
+        note(f,f*(j===2?1.36:.92),.19,.065,'triangle',j*.16)
+        note(760,530,.1,.043,'noise',j*.16)
+      }
+    }
+    if(id==='roots')for(let i=0;i<7;i++)note(315+i*51,454+i*94,1.4,.11,'sine',i*.21)
+    if(id==='break')note(310,41,1.4,.54,'noise')
+
     const cues = {
+      foot:[460,180,.15,.07,'noise'],chip:[1320,270,.21,.09,'noise'],
+      rumble:[60,31,3,.23,'triangle'],ring:[1873,1710,5.2,.09],
+      flock:[1630,2350,.44,.08],servo:[247,104,.45,.12,'triangle'],
+      bark:[490,180,.16,.083,'triangle'],
+      letter:[840,390,.51,.2,'noise'],farewell:[215,211,2,.08],
       step: [350, 110, 0.12, 0.17, 'noise'],
       land: [180, 60, 0.23, 0.4, 'noise'],
       jump: [190, 430, 0.2, 0.12],
@@ -76,11 +118,31 @@ export class Audio {
       river: [460, 130, 1.5, 0.46, 'noise'],
       crush: [55, 40, 1.7, 0.3, 'triangle'],
     }
-    if (cues[id]) this.tone(...cues[id])
+    if (cues[id]) note(...cues[id])
     if (id === 'impact') this.tone(1150, 45, 1.6, 0.9, 'noise')
   }
   update(mode, w) {
-    if (!this.ctx || this.ctx.currentTime < this.next || this.p.muted) return
+    if(!this.ctx||this.p.muted)return
+    if(mode==='play'){
+      this.ear=w.inside?w.actorX:w.p.x
+      if(this.ctx.currentTime>=this.ambient&&!w.inside&&!['crush','end'].includes(w.cut)&&w.stage!==11){
+        this.ambient=this.ctx.currentTime+.72
+        const wind=w.wind??1
+        this.tone(410,175,1.75,.052*wind,'noise')
+        if(w.stage<6){
+          this.tone(3420,1610,.8,.026*wind,'noise')
+          if(Math.abs(this.ear-w.people.dog.x)<120&&this.beat%4===0)this.event('bark',w.people.dog)
+        }
+        if(w.cut==='arrival'||w.stage===6){
+          for(const a of w.fleet.ships){
+            const {volume,pan}=spatial(a.x,this.ear)
+            this.tone(68,58,1.6,.21*volume,'triangle',this.fx,0,pan)
+            this.tone(850,105,1.25,.2*volume,'noise',this.fx,.05,pan)
+          }
+        }
+      }
+    }
+    if(this.ctx.currentTime<this.next)return
     const play = mode === 'play'
     const s = play ? w.stage : -1,
       cut = play ? w.cut : ''
@@ -91,6 +153,11 @@ export class Audio {
     )
       return
     const dark = s >= 6 || cut === 'arrival'
+    if(cut==='river'&&w.elapsed>=6&&w.elapsed<11){
+      this.tone(98,37,1.8,.14)
+      this.next=this.ctx.currentTime+1.1
+      return
+    }
     const n = this.beat++
     const seq = dark
       ? [40, 60, 42, 40, 80, 42, 60, 45]
@@ -100,7 +167,7 @@ export class Audio {
     const hz =
       seq[n % 8] * (mode === 'books' ? 1.5 : s === 3 || s === 4 ? 0.75 : 1)
     this.next = this.ctx.currentTime + (dark ? 0.51 : 0.79)
-    this.tone(hz, hz, 2.6, 0.19, dark ? 'triangle' : 'sine', this.music)
+    this.tone(hz, hz, 2.6, s===10?.053:0.19, dark ? 'triangle' : 'sine', this.music)
     if (n % 4 === 0) this.tone(hz / 2, hz / 2, 3.7, 0.16, 'sine', this.music)
     if (!play) return
     if (dark) {

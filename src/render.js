@@ -1,3 +1,4 @@
+import {frame as compose} from './camera.js'
 import {ease} from './machines.js'
 import {markers} from './story.js'
 import {atmosphere} from './weather.js'
@@ -54,6 +55,7 @@ export function renderer(canvas) {
       c.fill()
     }
   }
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)')
   const lights=new Map()
   function glow(x,y,r,col){
     if(!lights.has(col)){
@@ -100,23 +102,10 @@ export function renderer(canvas) {
     const cam = round(w.cam),
       frame = Math.floor(t * 10) % 4
     const hit=markers[cut]?u-markers[cut]:-1
-    const shake =
-      hit >= 0 &&
-      hit < 0.48 &&
-      !matchMedia('(prefers-reduced-motion: reduce)').matches
-    const zoom = shake
-      ? 1.04
-      : cut === 'end'
-        ? 1 + 0.09 * clamp(u / 8, 0, 1)
-        : 1
     c.setTransform(canvas.width / 640, 0, 0, canvas.height / 360, 0, 0)
     c.imageSmoothingEnabled = false
     c.save()
-    c.translate(
-      round(320 * (1 - zoom)) + (shake ? round(sin(t * 86) * 8) : 0),
-      round(180 * (1 - zoom)) + (shake ? round(cos(t * 96) * 6) : 0),
-    )
-    c.scale(zoom, zoom)
+    compose(c,w,hit,reduce.matches)
     const story=(name)=>drawActor(c,images,w.people.cast[name])
     if (s === 11) {
       rect(0, 0, 640, 360, '#08060e')
@@ -201,6 +190,7 @@ export function renderer(canvas) {
           }
         }
       }
+      if(s>=9)iron(w.fleet.ford,cut==='river')
       town.ground(w,ash)
       fx.shadows(w)
       crowds({c,images,rect,path,glow},w,ash)
@@ -214,7 +204,7 @@ export function renderer(canvas) {
         c.restore()
       }
 
-      if(s===7)story('child')
+      if(s===7&&w.people.cast.child.active)story('child')
       if (s === 8||s===9) {
         story('apothecary')
         path(
@@ -257,17 +247,22 @@ export function renderer(canvas) {
             '#c7d4bc',
           )
       }
-      c.save();c.translate(-cam,0);iron(w.fleet.ford,true);c.restore()
+
     }
     if(cut==='crush'&&!w.inside){
      c.save();c.translate(-cam,0);iron(w.fleet.crusher);c.restore()
     }
     fx.light(w,ash,gloom)
-    if(hit>=0&&hit<.25&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    if(hit>=0&&hit<.25&&!reduce.matches)
       rect(0,0,640,360,'rgba(255,226,147,'+Math.max(0,1-hit*4)+')')
     c.restore()
+    if(cut&&cut!=='caught'&&cut!=='end'){
+      const edge=round(11*ease(u/.45))
+      rect(0,0,640,edge,'#100c13');rect(0,360-edge,640,edge,'#100c13')
+    }
     const fade = Math.max(
       w.fade / 0.36,
+      cut==='crush'?Math.max(0,1-abs(u-3.4)*3.4):0,
       cut==='crush'?Math.max(Math.min(1,(u-6.1)*3,(11-u)*.48),ease((u-27))):0,
       cut === 'end' ? (u - 14) / 3 : 0,
       cut === 'caught' ? u : 0,

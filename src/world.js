@@ -1,3 +1,4 @@
+import {cameraStep} from './camera.js'
 import {script,durations,events,performanceCues,markers} from './story.js'
 export {script,durations}
 import {weather,weatherStep,damage,shock,splash} from './weather.js'
@@ -241,6 +242,7 @@ export class World {
     this.fleet=fleet()
     this.fx=weather()
     this.invasion=stage===6?8:0
+    this.lens={x:320,y:180,zoom:1}
     this.start(stage)
   }
   start(stage) {
@@ -349,6 +351,7 @@ export class World {
     weatherStep(this,dt)
     machines(this,dt)
     performanceCues(this)
+    cameraStep(this,dt)
     residents(this,dt)
     if(this.stage>=7 || this.cut==='crush'&&this.elapsed>=this.impactTime){
       for(const a of this.town.buildings)a.damage=Math.max(a.damage,a.x===1280?2:1)
@@ -385,6 +388,7 @@ export class World {
     if (this.stage === 7) {
       const previous = this.ai.state
       if (scan(this.ai, this.p, this.time, dt,this.fleet.guards)) this.cinematic('caught')
+      else if(previous!==this.ai.state&&this.ai.state==='alert')this.emit('servo',{x:this.ai.eye})
       else if (previous !== this.ai.state && this.ai.state === 'alarm')
         this.emit('alarm')
     }

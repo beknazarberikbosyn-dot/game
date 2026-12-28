@@ -68,7 +68,7 @@ function gameEvent(id, data) {
   if (id === 'save') {
     save = data
     persist('save', save)
-  } else sound.event(id)
+  } else sound.event(id,data)
 }
 function release() {
   held = {}

@@ -34,3 +34,17 @@ test('airships fly nose first independently of the camera and set cargo on the g
    assert.equal(a.cargo.y,259)
  }
 })
+import {spatial} from '../src/audio.js'
+test('sound pans toward its source and decays symmetrically with distance',()=>{
+ const a=spatial(10,200),b=spatial(390,200)
+ assert.equal(a.pan,-b.pan)
+ assert.equal(a.volume,b.volume)
+ assert.ok(a.volume<spatial(180,200).volume)
+})
+test('camera pans towards the convoy without moving the player',()=>{
+ const w=new World(5,()=>{})
+ w.p.x=1634;w.cinematic('arrival')
+ for(let i=0;i<470;i++)w.update(tick,{},{})
+ assert.ok(w.lens.y<180&&w.lens.zoom>1)
+ assert.equal(w.p.x,1634)
+})
