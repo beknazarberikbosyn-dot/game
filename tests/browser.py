@@ -1,0 +1,165 @@
+"""End-to-end browser check using public controls, accelerated frame clock."""
+
+import os
+from playwright.sync_api import sync_playwright
+
+url = os.getenv("GAME_URL", "http://127.0.0.1:3000/")
+with sync_playwright() as api:
+    browser = api.chromium.launch(
+        executable_path=os.getenv("CHROME", "/usr/bin/chromium"), args=["--no-sandbox"]
+    )
+    page = browser.new_page(
+        viewport={"width": 960, "height": 540}, reduced_motion="reduce"
+    )
+    page.set_default_timeout(4500)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
+    page.add_init_script("""
+      let clock=0,queue=[];
+      performance.now=()=>clock;
+      window.requestAnimationFrame=cb=>queue.push(cb);
+      window.advance=ms=>{
+        for(let left=ms;left>0;left-=50){
+          clock+=Math.min(50,left);
+          const frames=queue; queue=[];
+          for(const frame of frames)frame(clock);
+        }
+      };
+    """)
+
+    def wait(ms):
+        page.evaluate("ms=>advance(ms)", ms)
+
+    def click(label):
+        page.get_by_role("button", name=label, exact=True).dispatch_event("click")
+
+    def shot(name):
+        if os.getenv("SHOTS"):
+            page.screenshot(path="/tmp/" + name + ".jpg")
+
+    def stage(n):
+        val = page.evaluate('JSON.parse(localStorage["GAME.save"]).stage')
+        assert val == n, (n, val, page.inner_text("main"), errors)
+
+    def tap(key="e"):
+        page.keyboard.press(key)
+        wait(50)
+
+    def walk(ms, key="d", run=False):
+        if run:
+            page.keyboard.down("Shift")
+        page.keyboard.down(key)
+        wait(ms)
+        page.keyboard.up(key)
+        if run:
+            page.keyboard.up("Shift")
+        wait(150)
+
+    def jump():
+        page.keyboard.down("Space")
+        wait(450)
+        page.keyboard.up("Space")
+
+    def use(count=1):
+        for _ in range(count):
+            tap()
+
+    page.goto(url)
+    page.wait_for_selector(".home h1", state="attached")
+    assert page.get_by_text("Продолжить").is_disabled()
+    click("Настройки")
+    shot("settings")
+    page.locator("select").last.select_option("1")
+    click("Back")
+    click("New game")
+    page.wait_for_timeout(420)
+    for b in page.locator(".book.lock").all():
+        b.dispatch_event("click")
+    assert page.locator("#hud").is_hidden()
+    page.locator(".book").first.dispatch_event("click")
+    page.wait_for_timeout(450)
+    wait(800)
+    walk(1300)
+    use(2)
+    stage(1)
+    page.reload()
+    click("Continue")
+    page.wait_for_timeout(450)
+    wait(700)
+    assert "wall" in page.inner_text("#goal")
+    page.keyboard.down("d")
+    wait(2400)
+    jump()
+    wait(2750)
+    page.keyboard.up("d")
+    wait(200)
+    shot("village")
+    use(2)
+    stage(2)
+    walk(4100)
+    use()
+    stage(3)
+    walk(1800)
+    shot("room")
+    use(3)
+    stage(4)
+    walk(1950)
+    use()
+    stage(5)
+    walk(3200)
+    use()
+    wait(6050)
+    shot("airships")
+    wait(2200)
+    stage(6)
+    walk(3200, "a")
+    use(2)
+    wait(6100)
+    stage(7)
+    tap("Escape")
+    click("Main menu")
+    click("Continue")
+    page.wait_for_timeout(450)
+    page.keyboard.down("Shift")
+    page.keyboard.down("d")
+    # Run and jump over both ruined walls on a fresh patrol cycle.
+    for i in range(9):
+        jump()
+        wait(405)
+        if i == 0:
+            shot("giant")
+    page.keyboard.up("d")
+    page.keyboard.up("Shift")
+    wait(450)
+    use()
+    wait(2450)
+    shot("magic")
+    wait(2700)
+    stage(8)
+    walk(3000)
+    use(5)
+    stage(9)
+    walk(4500)
+    use(2)
+    wait(3750)
+    shot("river")
+    wait(3400)
+    stage(10)
+    walk(1100)
+    use(2)
+    wait(11200)
+    stage(11)
+    assert "WOLF" in page.inner_text("#subtitle")
+    tap()
+    assert page.locator(".home").count() == 1
+    click("Continue")
+    page.wait_for_timeout(450)
+    wait(200)
+    tap()
+    assert page.locator(".home").count() == 1
+    assert not errors, errors
+    print(
+        "Passed: menus, locks, language, reload, all stages via controls, epilogue replay"
+    )
+    browser.close()
