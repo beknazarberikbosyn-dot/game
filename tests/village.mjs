@@ -19,3 +19,19 @@ test('residents keep their routines offscreen, then evacuate to specific destina
    assert.ok(Math.abs(a.refuge-a.x)<1)
  }
 })
+import {damage,burst,weatherStep} from '../src/weather.js'
+test('house cracks then collapses, fragments rebound and return to the bounded pool',()=>{
+ const w=new World(6,()=>{})
+ const house=w.town.buildings.find(b=>b.x===1280)
+ damage(w,1280,1)
+ assert.equal(house.damage,1)
+ damage(w,1280,2);damage(w,1280,1)
+ assert.equal(house.damage,2)
+ burst(w,1280,200,'beam',400)
+ assert.equal(w.fx.particles.length,200)
+ for(let i=0;i<800;i++){
+   weatherStep(w,tick)
+   assert.ok(w.fx.particles.every(a=>a.state!=='beam'||a.y<=288))
+ }
+ assert.ok(w.fx.particles.every(a=>!a.active))
+})

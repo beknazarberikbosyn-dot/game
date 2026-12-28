@@ -1,3 +1,4 @@
+import {weather,weatherStep,damage,shock,splash} from './weather.js'
 import {population,residents} from './residents.js'
 import {street,settlement} from './settlement.js'
 import {fleet,machines,posts} from './machines.js'
@@ -300,6 +301,7 @@ export class World {
     this.town=settlement(stage)
     this.people=population()
     this.fleet=fleet()
+    this.fx=weather()
     this.invasion=stage===6?8:0
     this.start(stage)
   }
@@ -333,7 +335,7 @@ export class World {
   get breakTime(){return 3}
   get impactTime(){return 1.5}
   get struggle(){return Math.pow(Math.sin(this.elapsed*1.8),2)*.6}
-  strike(x,y,k){this.emit('tread',{x,y,k})}
+  strike(x,y,k){shock(this,x,y,k);this.emit('tread',{x,y,k})}
   get near() {
     return this.p.ground && Math.abs(this.p.x - stages[this.stage][1]) <= 44
   }
@@ -402,6 +404,7 @@ export class World {
   update(dt, held, pressed) {
     if (this.finished) return
     this.simulate(dt,held,pressed)
+    weatherStep(this,dt)
     machines(this,dt)
     residents(this,dt)
     if(this.stage>=7 || this.cut==='crush'&&this.elapsed>=this.impactTime){
@@ -416,6 +419,8 @@ export class World {
       const last = this.elapsed
       this.elapsed += dt
       const at = { crush: 1.5, mages: 3, arrival: 5, river: 2 }[this.cut]
+      if(this.cut==='crush'&&last<at&&this.elapsed>=at)damage(this,1280,2)
+      if(this.cut==='river'&&last<at&&this.elapsed>=at)splash(this,this.p.x)
       if (last < at && this.elapsed >= at)
         this.emit(this.cut === 'river' ? 'water' : 'impact')
       if (this.elapsed >= durations[this.cut]) {

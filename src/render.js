@@ -1,3 +1,4 @@
+import {atmosphere} from './weather.js'
 import {crowds} from './residents.js'
 import {architecture} from './settlement.js'
 import {machinePainter} from './machines.js'
@@ -51,13 +52,20 @@ export function renderer(canvas) {
       c.fill()
     }
   }
-  function glow(x, y, r, col) {
-    const g = c.createRadialGradient(x, y, 0, x, y, r)
-    g.addColorStop(0, col)
-    g.addColorStop(1, 'transparent')
-    c.fillStyle = g
-    c.fillRect(x - r, y - r, r * 2, r * 2)
+  const lights=new Map()
+  function glow(x,y,r,col){
+    if(!lights.has(col)){
+      const stamp=document.createElement('canvas')
+      stamp.width=stamp.height=96
+      const pen=stamp.getContext('2d')
+      const g=pen.createRadialGradient(48,48,0,48,48,48)
+      g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00')
+      pen.fillStyle=g;pen.fillRect(0,0,96,96)
+      lights.set(col,stamp)
+    }
+    c.drawImage(lights.get(col),round(x-r),round(y-r),r*2,r*2)
   }
+  const fx=atmosphere({c,images,rect,path,sprite,glow})
   const {iron,ship}=machinePainter(c,images,glow)
     function parts(x, kind, y = 288) {
       cel('props', x - 32, y - 64, 64, 64, kind)
@@ -129,11 +137,7 @@ export function renderer(canvas) {
       story('mother')
     } else {
       sprite('sky', 0, 0)
-      for (let i = 0; i < 4; i++) {
-        const x = ((i * 186 + t * 5) % 790) - 110
-        rect(x, 45 + i * 13, 60, 2, '#fffad7aa')
-        rect(x + 19, 43 + i * 13, 28, 2, '#fffad7aa')
-      }
+      fx.air(w,ash,gloom)
       for (const [name, speed] of [
         ['hills', 0.15],
         ['woods', 0.38],
@@ -144,11 +148,7 @@ export function renderer(canvas) {
       }
       if (gloom) {
         c.globalAlpha = gloom
-        rect(0, 0, 640, 360, ash ? '#8e1924de' : '#292538bf')
-        for (let i = 0; i < 38; i++) {
-          const x = ((i * 97 + t * 11) % 880) - 100
-          rect(x, Math.floor((i * 13) % 110), 136, 12, '#251d3040')
-        }
+        rect(0,110,640,178,ash?'#82233892':'#2925386a')
         c.save()
         c.translate(-cam,0)
         if(!ash)for(const a of w.fleet.ships)ship(a)
@@ -159,18 +159,7 @@ export function renderer(canvas) {
         c.restore()
         c.globalAlpha=1
       }
-      if (!ash) {
-        if (s < 6)
-          for (let i = 0; i < 5; i++)
-            cel(
-              'bird',
-              ((i * 126 + t * (gloom ? 80 : 16)) % 750) - 50,
-              104 + sin(t + i) * 14 - gloom * 60,
-              32,
-              24,
-              (frame + i) % 4,
-            )
-      }
+      if(!ash)fx.birds(w)
       town.back(w,ash)
       c.translate(-cam,0)
       town.houses(w,ash)
@@ -207,6 +196,7 @@ export function renderer(canvas) {
         }
       }
       town.ground(w,ash)
+      fx.shadows(w)
       crowds({c,images,rect,path,glow},w,ash)
       if (s === 0)
         cel('bird', 207 + sin(t) * 5, 225 + sin(t * 3) * 5, 32, 24, frame)
@@ -250,17 +240,7 @@ export function renderer(canvas) {
       const start = (ash ? 2272 : 1552) - cam
       const width = ash ? 192 : 400
       if (start < 640 && start + width > 0) {
-        rect(start, 300, width, 60, ash ? '#18354fde' : '#2788aa')
-        for (let i = 0; i < 92; i++) {
-          const x = (i * 51 + t * 31) % (width - 19)
-          rect(
-            start + x,
-            301 + ((i * 13) % 60),
-            5 + (i % 13),
-            2,
-            ash ? '#bf777399' : '#acf1df',
-          )
-        }
+        fx.water(w,ash,start,width)
       }
     }
     if (cut === 'river') {
@@ -279,24 +259,9 @@ export function renderer(canvas) {
     if(cut==='crush'&&u<2){
      c.save();c.translate(-cam,0);iron(w.fleet.crusher);c.restore()
     }
-    if (hit >= 0 && hit < 1) {
-      for (let i = 0; i < 62; i++)
-        rect(
-          310 + sin(i * 9) * hit * 300,
-          260 - hit * 580 * (0.4 + 0.6 * cos(i)) + hit * hit * 690,
-          4 + (i % 10),
-          5,
-          '#48282b',
-        )
-      rect(0, 0, 640, 360, 'rgba(255,226,147,' + Math.max(0, 1 - hit * 4) + ')')
-    }
-    if (!ash && !w.room)
-      for (let i = 0; i < 26; i++) {
-        const x = (i * 73 + t * 10) % 640,
-          y = 175 + sin(i * 23 + t) * 92
-        rect(x, y, 2, 2, '#ffe488')
-        if (i % 8 === 0) rect(x + 3, y + sin(t * 15) * 2, 3, 2, '#fff1c2')
-      }
+    fx.light(w,ash,gloom)
+    if(hit>=0&&hit<.25&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      rect(0,0,640,360,'rgba(255,226,147,'+Math.max(0,1-hit*4)+')')
     c.restore()
     const fade = Math.max(
       w.fade / 0.36,
