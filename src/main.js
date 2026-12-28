@@ -513,6 +513,12 @@ function status() {
       prompt = tr('В главное меню', 'Main menu') + '   [' + key('use') + ']'
   }
   hud.classList.toggle('title', s === 11 || (cut === 'end' && u >= 8))
+  const voice=w.people.voice, bubble=$('#voice')
+  text(bubble,voice&&!sub?voice.phrase[prefs.lang]:'')
+  if(voice){
+    bubble.style.left=Math.max(19,Math.min(81,(voice.a.x-w.cam)/6.4))+'%'
+    bubble.style.bottom=(360-voice.a.y+voice.a.height+15)/3.6+'%'
+  }
   text($('#goal'), sub ? '' : goal)
   text($('#prompt'), prompt)
   text($('#subtitle'), sub)

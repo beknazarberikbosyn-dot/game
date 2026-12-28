@@ -1,3 +1,4 @@
+import {population,residents} from './residents.js'
 import {street,settlement} from './settlement.js'
 import {fleet,machines,posts} from './machines.js'
 import {actor,directPlayer} from './animation.js'
@@ -297,6 +298,7 @@ export class World {
     this.emit = emit
     this.time = 0
     this.town=settlement(stage)
+    this.people=population()
     this.fleet=fleet()
     this.invasion=stage===6?8:0
     this.start(stage)
@@ -328,6 +330,7 @@ export class World {
     this.note = null
     this.finished = stage === 11
   }
+  get breakTime(){return 3}
   get impactTime(){return 1.5}
   get struggle(){return Math.pow(Math.sin(this.elapsed*1.8),2)*.6}
   strike(x,y,k){this.emit('tread',{x,y,k})}
@@ -400,6 +403,7 @@ export class World {
     if (this.finished) return
     this.simulate(dt,held,pressed)
     machines(this,dt)
+    residents(this,dt)
     if(this.stage>=7 || this.cut==='crush'&&this.elapsed>=this.impactTime){
       for(const a of this.town.buildings)a.damage=Math.max(a.damage,a.x===1280?2:1)
     }

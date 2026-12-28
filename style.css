@@ -545,3 +545,23 @@ output:empty {
 #menu.closed .plate {
   filter: brightness(0.15);
 }
+#voice {
+  position:absolute;
+  transform:translateX(-50%);
+  max-width:34%;
+  width:max-content;
+  font-size:calc(1.34cqw * var(--scale));
+  color:#fff6cf;
+  text-align:center;
+  background:#191420e8;
+  border:1px solid #ffdda071;
+  padding:.46cqw .85cqw;
+  line-height:1.3;
+  border-radius:.5cqw;
+}
+#voice::after{
+ content:"";
+ position:absolute;left:49%;top:100%;
+ border:.42cqw solid transparent;
+ border-top-color:#191420e8
+}

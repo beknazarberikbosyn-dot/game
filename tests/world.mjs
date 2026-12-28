@@ -102,3 +102,13 @@ test('a forged unlock or chapter is rejected; field order is immaterial', () => 
   assert.equal(valid({ ...s, chapters: ['prologue'] }), false)
   assert.ok(valid(Object.fromEntries(Object.entries(s).reverse())))
 })
+
+import {street} from '../src/settlement.js'
+test('street collision follows the visible slope in either direction',()=>{
+ const p=player(900)
+ for(const dir of ['right','left'])for(let i=0;i<460;i++){
+   simulate(p,1,{[dir]:true,run:true})
+   assert.ok(p.ground)
+   assert.equal(p.y,street(p.x))
+ }
+})

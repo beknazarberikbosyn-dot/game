@@ -1,3 +1,4 @@
+import {crowds} from './residents.js'
 import {architecture} from './settlement.js'
 import {machinePainter} from './machines.js'
 import {drawActor} from './animation.js'
@@ -113,9 +114,7 @@ export function renderer(canvas) {
       round(180 * (1 - zoom)) + (shake ? round(cos(t * 96) * 6) : 0),
     )
     c.scale(zoom, zoom)
-    function npc(row, x, f = Math.floor(t * 2) % 2, y = 288) {
-      cel('people', x - 24, y - 64, 48, 64, f, row)
-    }
+    const story=(name)=>drawActor(c,images,w.people.cast[name])
     if (s === 11) {
       rect(0, 0, 640, 360, '#08060e')
       c.restore()
@@ -125,14 +124,9 @@ export function renderer(canvas) {
       sprite('room', 0, 0);sprite('hearth',0,0);flames(75,271,t)
       glow(130, 169, 136, '#ffe78562')
       glow(275, 230, 100, '#ffaf4155')
-      c.save()
-      c.translate(475, 223)
-      c.rotate(-Math.PI / 2)
-      npc(1, 0, w.note ? 3 : 0, 0)
-      c.restore()
-      // Tuck the sleeping figure behind the blanket.
-      c.drawImage(images.room, 438, 225, 60, 31, 438, 225, 60, 31)
-      npc(0, 348, w.line >= 0 ? 2 : undefined)
+      story('grandfather')
+      c.drawImage(images.room,438,225,60,15,438,225,60,15)
+      story('mother')
     } else {
       sprite('sky', 0, 0)
       for (let i = 0; i < 4; i++) {
@@ -189,7 +183,7 @@ export function renderer(canvas) {
         if(cut==='mages'&&u<3){
           for (let j = 0; j < 3; j++) {
             const x = 1580 + j * 35
-            npc(4, x, 2)
+
             let pts = []
             for (let i = 0; i < Math.min(49, u * 21); i++) {
               const px = x - i * 4 + sin(i * 0.45 + j) * 10,
@@ -213,12 +207,13 @@ export function renderer(canvas) {
         }
       }
       town.ground(w,ash)
+      crowds({c,images,rect,path,glow},w,ash)
       if (s === 0)
         cel('bird', 207 + sin(t) * 5, 225 + sin(t * 3) * 5, 32, 24, frame)
-      if (s <= 1) npc(2, 852, w.line >= 0 && s === 1 ? 2 : undefined)
-      if (s === 7) npc(3, 860, 3)
+
+      if(s===7)story('child')
       if (s === 8) {
-        npc(2, 1896, 3)
+        story('apothecary')
         path(
           [
             [1840, 225],
@@ -227,17 +222,11 @@ export function renderer(canvas) {
           '#41262b',
           11,
         )
-        npc(3, 1950, w.line === 3 ? 1 : 3)
+        story('daughter')
       }
       if (s === 9) {
         sprite('boat', 2420 + (cut ? u * 88 : 0), 260 + sin(t * 2) * 2)
-        if (!cut || u < 3)
-          npc(
-            3,
-            w.girl,
-            abs(p.vx) > 4 ? frame % 3 : 0,
-            288 + Math.max(0, u - 2) * 62,
-          )
+        if (!cut || u < 3) story('daughter')
       }
       c.translate(cam, 0)
     }
