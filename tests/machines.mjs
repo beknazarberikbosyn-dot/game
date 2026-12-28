@@ -48,3 +48,31 @@ test('camera pans towards the convoy without moving the player',()=>{
  assert.ok(w.lens.y<180&&w.lens.zoom>1)
  assert.equal(w.p.x,1634)
 })
+
+test('crossing a patrol boundary does not transfer the first guard’s alarm',()=>{
+ const w=new World(7,()=>{})
+ const [first,second]=w.fleet.guards
+ first.sensor.state='alarm'
+ first.sensor.wait=1
+ first.sensor.heat=1
+ w.p.x=755
+ w.update(tick,{},{})
+ assert.equal(first.state,'alarm')
+ assert.equal(first.target,w.p.x)
+ assert.equal(second.state,'scan')
+ assert.notEqual(second.target,w.p.x)
+ assert.equal(w.ai,first.sensor)
+})
+
+test('a resumed invasion never repeats the release of cargo or evacuation',()=>{
+ const events=[]
+ const w=new World(6,id=>events.push(id))
+ w.update(tick,{},{})
+ for(const ship of w.fleet.ships){
+   assert.equal(ship.state,'released')
+   assert.equal(ship.cargo.y,259)
+   assert.ok(ship.cargo.x>ship.port)
+ }
+ assert.ok(w.people.villagers.every(a=>!a.active))
+ assert.ok(!events.includes('tread'))
+})

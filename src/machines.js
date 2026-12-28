@@ -63,7 +63,7 @@ export function fleet(){
    angle:0,delay:i*.5,drop:0,open:0,cargo:giant('cargo'+i,x,259,.64)
  }))
  const guards=posts.map((x,i)=>giant('watch'+i,x,288))
- const march=[0,1,2,3].map(i=>giant('march'+i,150+i*760,234,.55))
+ const march=[0,1,2,3].map(i=>({...giant('march'+i,150+i*760,234,.55),clock:i*.41,anim:i*.41}))
  const crusher=giant('crusher',1180,288,4)
  const ford=giant('ford',2165,291,.91)
  return {ships,guards,march,crusher,ford}
@@ -103,12 +103,12 @@ export function machines(w,dt){
  }
  if(s<7)return
  for(const g of guards){
-   const engaged=w.ai.eye===g.post&&w.ai.state!=='patrol'
+   const engaged=s===7&&!w.cut&&g.sensor.state!=='patrol'
    const trapped=w.cut==='mages'&&g.post===1410
    g.anim+=dt
    g.stomp=trapped?w.struggle:0
-   g.state=trapped?'resist':engaged?w.ai.state:'scan'
-   const target=trapped?1600:engaged?w.ai.target:g.x+sin(w.time*1.25+g.post)*230
+   g.state=trapped?'resist':engaged?g.sensor.state:'scan'
+   const target=trapped?1600:engaged?g.sensor.target:g.x+sin(w.time*1.25+g.post)*230
    follow(g,target,dt)
    articulate(g,dt)
  }

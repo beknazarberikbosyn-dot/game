@@ -34,7 +34,8 @@ export function damage(w,x,amount){
  w.emit('break',{x})
 }
 export function shock(w,x,y,k){
- w.fx.shock=Math.max(w.fx.shock,k)
+ const distance=Math.abs(w.p.x-x)
+ w.fx.shock=Math.max(w.fx.shock,k/(1+(distance/210)**2))
  burst(w,x,y,'dust',k<.7?5:12,k)
  if(w.cut==='arrival'||w.stage===6)damage(w,x,1)
  if(w.stage===7&&k>.5&&y<260)damage(w,x,2)
@@ -85,6 +86,13 @@ export function weatherStep(w,dt){
 }
 export function atmosphere({c,images,rect,path,sprite,glow}){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+ function ramp(y,height,stops){
+   const g=c.createLinearGradient(0,y,0,y+height)
+   for(const [stop,col] of stops)g.addColorStop(stop,col)
+   return g
+ }
+ const skies=[ramp(0,315,[[0,'#292638'],[1,'#8d6870']]),ramp(0,315,[[0,'#2a2037'],[.6,'#903736'],[1,'#f08541']])]
+ const haze=['#292538','#822338'].map(col=>ramp(62,138,[[0,col+'00'],[1,col+'92']]))
  function air(w,ash,gloom){
    const {time:t,cam,fx}=w
    c.save()
@@ -95,9 +103,7 @@ export function atmosphere({c,images,rect,path,sprite,glow}){
    if(!gloom)glow(465,79,103,'#fff8b874')
    else{
      c.globalAlpha=gloom
-     const grad=c.createLinearGradient(0,0,0,315)
-     for(const [stop,col] of ash?[[0,'#2a2037'],[.6,'#903736'],[1,'#f08541']]:[[0,'#292638'],[1,'#8d6870']])grad.addColorStop(stop,col)
-     c.fillStyle=grad;c.fillRect(0,0,640,360)
+     c.fillStyle=skies[+ash];c.fillRect(0,0,640,360)
      glow(464,112,112,'#ff702f88')
      for(const a of fx.clouds){
        c.globalAlpha=.16
@@ -131,7 +137,8 @@ export function atmosphere({c,images,rect,path,sprite,glow}){
  }
  function water(w,ash,start,width){
    const t=w.time
-   rect(start,288,width,12,'#342230');rect(start,300,width,60,ash?'#163045c9':'#176d93')
+   if(ash&&(w.stage>=10||w.cut==='river'&&w.elapsed>=6))rect(start,288,width,12,'#342230')
+   rect(start,300,width,60,ash?'#163045c9':'#176d93d9')
    for(let i=0;i<60;i+=2){
      const shimmer=sin(i*32+t*3)*6
      const slot=ash?60+sin(t)*17:106
@@ -220,5 +227,5 @@ export function atmosphere({c,images,rect,path,sprite,glow}){
    }
    c.restore()
  }
- return {light,air,birds,water,shadows}
+ return {light,air,birds,water,shadows,haze}
 }

@@ -1,7 +1,7 @@
 import {cameraStep} from './camera.js'
 import {script,durations,events,performanceCues,markers} from './story.js'
 export {script,durations}
-import {weather,weatherStep,damage,shock,splash} from './weather.js'
+import {weather,weatherStep,shock} from './weather.js'
 import {population,residents} from './residents.js'
 import {street,settlement} from './settlement.js'
 import {fleet,machines,posts} from './machines.js'
@@ -178,24 +178,25 @@ const debris = [
   [600, 256, 48],
   [1090, 256, 48],
 ]
+const obstacles=[...debris, ...cover.map(x=>[x-28,255,56])]
 export const beams=posts
 export function watch() {
   return { state: 'patrol', heat: 0, wait: 0, target: 0, eye: 0, hidden: false }
 }
-export function scan(ai, p, time, dt, guards) {
-  const origin = beams.reduce((a, b) =>
+export function scan(ai, p, time, dt, guard) {
+  const origin = guard?.post ?? beams.reduce((a, b) =>
     Math.abs(a - p.x) < Math.abs(b - p.x) ? a : b,
   )
   ai.eye = origin
   const sweep = origin + Math.sin(time * 1.25 + origin) * 230
   ai.target =
     ai.state === 'alarm' ? p.x : ai.state === 'search' ? ai.target : sweep
-  const [eye,top]=guards?.find(g=>g.post===origin)?.lens??[origin,54]
+  const [eye,top]=guard?.lens??[origin,54]
   const head = p.y - (p.crouch?23:38)
   const depth=(head-top)/(floor-top)
   const inBeam=Math.abs(p.x-(eye+(ai.target-eye)*depth))<103*depth
   // Project the sightline at each wall or stone between the sensor and the head.
-  const blocked = [...debris, ...cover.map((x) => [x - 28, 255, 56])].some(
+  const blocked = obstacles.some(
     ([x, y, w]) => {
       const edge = clamp(p.x, x, x + w)
       if (edge === p.x) return head >= y
@@ -241,7 +242,17 @@ export class World {
     if(stage>=8)for(const a of this.people.city)a.active=false
     this.fleet=fleet()
     this.fx=weather()
-    this.invasion=stage===6?8:0
+    this.invasion=stage===6?durations.arrival:0
+    if(stage===6){
+      for(const a of this.people.villagers){a.x=a.refuge;a.active=false}
+      for(const a of this.fleet.ships){
+        a.drop=1
+        a.x=a.port+(this.invasion-a.delay-8)*10
+        a.cargo.clock=this.invasion-a.delay-6.7
+        a.cargo.steps=Math.floor(a.cargo.clock/1.8+.2)
+        a.cargo.x=a.port+Math.sin(13.4)*4+7*a.cargo.clock
+      }
+    }
     this.lens={x:320,y:180,zoom:1}
     this.start(stage)
   }
@@ -262,8 +273,11 @@ export class World {
     directPlayer(this,0)
     if (stage === 6) this.p.face = -1
     this.cam = clamp(this.p.x - 300, 0, this.maxCam)
-    this.ai = watch()
-    this.ai.target = this.ai.eye = 410
+    for(const g of this.fleet.guards){
+      g.sensor=watch()
+      g.sensor.eye=g.sensor.target=g.post
+    }
+    this.ai=this.fleet.guards[0].sensor
     this.cut = ''
     this.line = -1
     this.elapsed = 0
@@ -310,7 +324,9 @@ export class World {
       if (next === 6) this.p.face = -1
       this.girl = next === 9 ? this.people.cast.daughter.x : girl
     }
+    if(next===1)this.departure={x:this.p.x+30,y:this.p.y-18,time:this.time}
     if(next===3)this.cinematic('welcome')
+    if(next===9)this.p.x=1883
     this.emit('save', snapshot(next))
   }
   cinematic(id) {
@@ -336,7 +352,7 @@ export class World {
     }
     this.emit('use')
     this.p.vx = 0
-    this.p.face = this.stage === 6 ? -1 : 1
+    this.p.face = 1
     if (script[this.stage]?.[++this.line]) return
     this.line = -1
     const id = { 5: 'arrival', 6: 'crush', 7: 'mages',8:'farewell', 9: 'river', 10: 'end' }[
@@ -386,11 +402,20 @@ export class World {
       (clamp(this.p.x - 300 + this.p.face * 24, 0, this.maxCam) - this.cam) *
       (1 - Math.exp(-5 * dt))
     if (this.stage === 7) {
-      const previous = this.ai.state
-      if (scan(this.ai, this.p, this.time, dt,this.fleet.guards)) this.cinematic('caught')
-      else if(previous!==this.ai.state&&this.ai.state==='alert')this.emit('servo',{x:this.ai.eye})
-      else if (previous !== this.ai.state && this.ai.state === 'alarm')
-        this.emit('alarm')
+      // Keep each search at its own watchtower when two cones overlap.
+      let priority=-Infinity
+      for(const guard of this.fleet.guards){
+        const ai=guard.sensor, previous=ai.state
+        if(scan(ai,this.p,this.time,dt,guard)){
+          this.ai=ai
+          this.cinematic('caught')
+          break
+        }
+        if(previous!==ai.state&&ai.state==='alert')this.emit('servo',{x:ai.eye})
+        if(previous!==ai.state&&ai.state==='alarm')this.emit('alarm')
+        const score=ai.heat*10000-Math.abs(guard.post-this.p.x)
+        if(score>priority){this.ai=ai;priority=score}
+      }
     }
     if (this.stage === 9)
       this.girl += clamp(this.p.x - 36 - this.girl, -180 * dt, 180 * dt)

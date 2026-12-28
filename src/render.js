@@ -1,15 +1,15 @@
 import {frame as compose} from './camera.js'
-import {ease} from './machines.js'
+
 import {markers} from './story.js'
 import {atmosphere} from './weather.js'
 import {crowds} from './residents.js'
 import {architecture} from './settlement.js'
-import {machinePainter} from './machines.js'
+import {machinePainter,ease} from './machines.js'
 import {drawActor} from './animation.js'
-import { cover, clamp, floor } from './world.js'
+import { cover, clamp } from './world.js'
 
 const names =
-  'engine freighter street hearth towers leaves earth cloud profiles sky hills woods house room ruin props tiles tree bird people flock fire boat giant ship'.split(
+  'engine freighter street hearth towers leaves earth cloud profiles sky hills woods room ruin props tiles tree bird fire boat'.split(
     ' ',
   )
 const images = {}
@@ -23,7 +23,7 @@ export async function loadArt() {
     }),
   )
 }
-const { sin, cos, round, abs } = Math
+const { sin, round, abs } = Math
 export function renderer(canvas) {
   const c = canvas.getContext('2d', { alpha: false })
   function rect(x, y, a, b, col) {
@@ -143,7 +143,7 @@ export function renderer(canvas) {
       }
       if (gloom) {
         c.globalAlpha = gloom
-        rect(0,110,640,178,ash?'#82233892':'#2925386a')
+        rect(0,0,640,288,fx.haze[+ash])
         c.save()
         c.translate(-cam,0)
         if(!ash)for(const a of w.fleet.ships)ship(a)
@@ -159,10 +159,10 @@ export function renderer(canvas) {
       c.translate(-cam,0)
       town.houses(w,ash)
       if(ash)for(const x of cover)parts(x,0)
-      if (gloom) rect(cam, 94, 640, 194, 'rgba(49,22,43,' + gloom * 0.28 + ')')
+      if (gloom) rect(cam, 0, 640, 288, 'rgba(49,22,43,' + gloom * 0.28 + ')')
       if (s>=7&&s<10) {
         for(const g of w.fleet.guards){
-         if(abs(g.x-cam-320)<600)iron(g,s===7&&cut!=='mages',ai.eye===g.post&&ai.state==='alarm')
+         if(abs(g.x-cam-320)<600)iron(g,s===7&&cut!=='mages',g.sensor.state==='alarm')
         }
         if(cut==='mages'&&u>2.7&&u<w.breakTime){
           for (let j = 0; j < 3; j++) {
@@ -204,6 +204,10 @@ export function renderer(canvas) {
         c.restore()
       }
 
+      if(w.departure&&s===1){
+        const elapsed=t-w.departure.time
+        if(elapsed<3)cel('bird',w.departure.x-16+elapsed*116,w.departure.y-10-elapsed*114+sin(elapsed*12)*6,32,24,frame)
+      }
       if(s===7&&w.people.cast.child.active)story('child')
       if (s === 8||s===9) {
         story('apothecary')
