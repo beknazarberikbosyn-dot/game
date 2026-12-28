@@ -433,6 +433,9 @@ window.addEventListener('blur', () => {
   release()
   if (mode === 'play' && !w.finished) show('paused')
 })
+document.addEventListener('visibilitychange', () =>
+  sound.hold(document.hidden),
+)
 $('#pause').onclick = back
 for (const el of touch.children) {
   el.onpointerdown = (e) => {

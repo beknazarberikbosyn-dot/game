@@ -24,6 +24,9 @@ const levels = {
   mages: 0.38,
   letter: 0.31,
   crush: 0.29,
+  murmur: 0.2,
+  flock: 0.3,
+  farewell: 0.24,
 }
 // Recorded effects with procedural fallback. The audio clock only starts after a user gesture.
 export function spatial(x, listener) {
@@ -42,7 +45,7 @@ export class Audio {
     this.ear = 0
     this.voices = 0
     this.loops = new Map()
-    this.variants = { step: 0, foot: 1, tread: 0 }
+    this.variants = { step: 0, foot: 1, tread: 0, murmur: 0 }
   }
   unlock() {
     if (!window.AudioContext) return
@@ -63,6 +66,10 @@ export class Audio {
       this.ready = this.loadBank()
     }
     if (this.ctx.state === 'suspended') this.ctx.resume()
+  }
+  // Frames stop in a hidden tab, so looping recordings have to be held as well.
+  hold(hidden) {
+    if (this.ctx) hidden ? this.ctx.suspend() : this.ctx.resume()
   }
   level() {
     if (!this.ctx) return
@@ -151,8 +158,8 @@ export class Audio {
       const underwater = w.cut === 'river' && w.elapsed >= 6 && w.elapsed < 11
       if (underwater) levels.depth = [0.63, 0]
       else {
-        if (w.stage < 6 && w.cut !== 'arrival') levels.village = [0.25, 0]
-        if (w.stage >= 7) levels.ruins = [0.21, 0]
+        if (w.stage < 6 && w.cut !== 'arrival') levels.village = [0.45, 0]
+        if (w.stage >= 7) levels.ruins = [0.42, 0]
         if (w.stage === 6 || w.cut === 'arrival') {
           const ships = w.fleet.ships
           const near = ships.reduce((a, b) =>
@@ -187,7 +194,7 @@ export class Audio {
       if (this.p.muted || this.voices >= 52) return
       let key = { letter: 'page', crush: 'rumble' }[id] ?? id
       if (id in this.variants)
-        key = (id === 'tread' ? 'tread' : 'step') + (this.variants[id]++ % 4)
+        key = (id === 'foot' ? 'step' : id) + (this.variants[id]++ % 4)
       this.sample(
         key,
         volume * levels[id] * Math.min(source?.k ?? 1, 1.25),
