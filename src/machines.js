@@ -133,9 +133,15 @@ export function machines(w,dt){
 }
 
 export function machinePainter(c,images,glow){
+ // Source regions within the 128 px cells. Avoid rotating transparent margins.
+ const bounds=[
+ [20,4,88,114],[31,4,67,62],[27,4,75,64],[47,9,36,55],
+ [44,9,42,51],[44,10,43,35],[42,9,46,64],[45,9,40,64],
+ [30,0,80,31],[42,4,45,45],[21,9,87,39],[39,5,50,20]]
  function part(id,joint,pivot,angle=0,scale=1){
    c.save();c.translate(...joint);c.rotate(angle);c.scale(scale,scale)
-   c.drawImage(images.engine,id%4*128,floor(id/4)*128,128,128,-64,-pivot,128,128)
+   const [x,y,w,h]=bounds[id]
+   c.drawImage(images.engine,id%4*128+x,floor(id/4)*128+y,w,h,x-64,y-pivot,w,h)
    c.restore()
  }
  function segment(id,a,b){

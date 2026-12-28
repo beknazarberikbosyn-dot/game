@@ -97,7 +97,7 @@ export function atmosphere({c,images,rect,path,sprite,glow}){
  function air(w,ash,gloom){
    const {time:t,cam,fx}=w
    c.save()
-   for(const a of fx.clouds){
+   if(gloom<1)for(const a of fx.clouds){
      c.globalAlpha=.67
      sprite('cloud',a.x-cam*.22,a.y-32,a.width,a.height)
    }
@@ -174,7 +174,7 @@ export function atmosphere({c,images,rect,path,sprite,glow}){
        if(abs(x-cam-320)<441)glow(x-30,283,85,'#424c847d')
      }
      c.globalAlpha=1
-     c.globalCompositeOperation='screen'
+     c.globalCompositeOperation=ash?'lighter':'screen'
      if(!ash){
        c.globalAlpha=(1-gloom)*.84
        for(let j=0;j<13;j++){
@@ -186,10 +186,10 @@ export function atmosphere({c,images,rect,path,sprite,glow}){
      }else{
        for(const a of w.town.buildings){
          if(abs(a.x-cam-320)>470)continue
-         glow(a.x,260,round(122+sin(t*9+a.x)*9),'#ff521785')
+         glow(a.x,260,round(122+sin(t*9+a.x)*9),'#e64e1766')
          for(let j=0;j<6;j++){
            const v=(t*.25+j*.166)%1
-           glow(a.x+v*50,206-v*214,round(39+v*55),'#64354262')
+           glow(a.x+v*50,206-v*214,round(39+v*55),'#59303b4f')
          }
        }
      }

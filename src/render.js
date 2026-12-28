@@ -24,7 +24,7 @@ export async function loadArt() {
   )
 }
 const { sin, round, abs } = Math
-export function renderer(canvas) {
+function painter(canvas) {
   const c = canvas.getContext('2d', { alpha: false })
   function rect(x, y, a, b, col) {
     c.fillStyle = col
@@ -89,6 +89,52 @@ export function renderer(canvas) {
       }
     }
   const town=architecture({c,images,rect,sprite,cel,path,glow,flames,parts})
+  function scenery(w,cam,ash,gloom){
+    c.save()
+    c.imageSmoothingEnabled=false
+      if(gloom<1)sprite('sky', 0, 0)
+      fx.air(w,ash,gloom)
+      for (const [name, speed] of [
+        ['hills', 0.15],
+        ['woods', 0.38],
+      ]) {
+        let off = round(cam * speed) % 640
+        sprite(name, -off, 0)
+        sprite(name, 640 - off, 0)
+      }
+      if (gloom) {
+        c.globalAlpha = gloom
+        rect(0,0,640,288,fx.haze[+ash])
+        c.save()
+        c.translate(-cam,0)
+        if(!ash){
+          c.globalAlpha=gloom*ease((w.invasion-2)/1.5)
+          for(const a of w.fleet.ships)if(abs(a.x-cam-320)<550||abs(a.cargo.x-cam-320)<430)ship(a)
+        }
+        else{
+          c.globalAlpha=.5
+          for(const g of w.fleet.march)if(abs(g.x-cam-320)<450)iron(g)
+        }
+        c.restore()
+        c.globalAlpha=1
+      }
+      town.back(w,ash)
+      c.translate(-cam,0)
+      town.houses(w,ash)
+      if(!ash)fx.birds(w)
+      if(ash)for(const x of cover)parts(x,0)
+      if (gloom) rect(cam, 0, 640, 288, 'rgba(49,22,43,' + gloom * 0.28 + ')')
+    c.restore()
+  }
+  return {c,rect,sprite,cel,path,glow,parts,flames,town,fx,iron,reduce,scenery}
+}
+
+export function renderer(canvas){
+  const layer=document.createElement('canvas')
+  layer.width=640;layer.height=360
+  const background=painter(layer)
+  let lastWorld,lastCam,lastTime,lastStage
+  const {c,rect,sprite,cel,path,glow,parts,flames,town,fx,iron,reduce}=painter(canvas)
   return function draw(w) {
     const { p, stage: s, cut, time: t, elapsed: u, ai } = w
     const ash = s >= 7 || (cut === 'crush' && u >= w.impactTime)
@@ -131,38 +177,14 @@ export function renderer(canvas) {
         }
       }
     } else {
-      sprite('sky', 0, 0)
-      fx.air(w,ash,gloom)
-      for (const [name, speed] of [
-        ['hills', 0.15],
-        ['woods', 0.38],
-      ]) {
-        let off = round(cam * speed) % 640
-        sprite(name, -off, 0)
-        sprite(name, 640 - off, 0)
+      // Cache the pixel landscape at its native resolution. Repaint on
+      // every camera move, scene change or cinematic frame.
+      if(w!==lastWorld||cam!==lastCam||cut||t-lastTime>=1/24||s!==lastStage){
+        background.scenery(w,cam,ash,gloom)
+        lastWorld=w;lastCam=cam;lastTime=t;lastStage=s
       }
-      if (gloom) {
-        c.globalAlpha = gloom
-        rect(0,0,640,288,fx.haze[+ash])
-        c.save()
-        c.translate(-cam,0)
-        if(!ash){
-          c.globalAlpha=gloom*ease((w.invasion-2)/1.5)
-          for(const a of w.fleet.ships)if(abs(a.x-cam-320)<550||abs(a.cargo.x-cam-320)<430)ship(a)
-        }
-        else{
-          c.globalAlpha=.5
-          for(const g of w.fleet.march)if(abs(g.x-cam-320)<450)iron(g)
-        }
-        c.restore()
-        c.globalAlpha=1
-      }
-      town.back(w,ash)
+      c.drawImage(layer,0,0)
       c.translate(-cam,0)
-      town.houses(w,ash)
-      if(!ash)fx.birds(w)
-      if(ash)for(const x of cover)parts(x,0)
-      if (gloom) rect(cam, 0, 640, 288, 'rgba(49,22,43,' + gloom * 0.28 + ')')
       if (s>=7&&s<10) {
         for(const g of w.fleet.guards){
          if(abs(g.x-cam-320)<600)iron(g,s===7&&cut!=='mages',g.sensor.state==='alarm')

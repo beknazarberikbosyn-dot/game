@@ -197,4 +197,8 @@ wood(388,249,109,8)
 for x in range(391,489,10):l(sun,x,246,x+4,241,x+9,246)
 for x in (263,276,324):
  b(x,224,4,14,'ffce7b');b(x,221,3,4,'fff7bd')
+# Folded bolster for the head and shoulders.
+o(429,222,19,6,'9e6146')
+o(429,221,18,5,'e8b670')
+o(431,220,13,4,'ffe8b4')
 im.save('assets/hearth.png')
