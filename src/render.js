@@ -1,9 +1,10 @@
+import {architecture} from './settlement.js'
 import {machinePainter} from './machines.js'
 import {drawActor} from './animation.js'
 import { cover, clamp, floor } from './world.js'
 
 const names =
-  'engine freighter profiles sky hills woods house room ruin props tiles tree bird people flock fire boat giant ship'.split(
+  'engine freighter street hearth towers leaves earth cloud profiles sky hills woods house room ruin props tiles tree bird people flock fire boat giant ship'.split(
     ' ',
   )
 const images = {}
@@ -57,6 +58,24 @@ export function renderer(canvas) {
     c.fillRect(x - r, y - r, r * 2, r * 2)
   }
   const {iron,ship}=machinePainter(c,images,glow)
+    function parts(x, kind, y = 288) {
+      cel('props', x - 32, y - 64, 64, 64, kind)
+    }
+    function flames(x,y,t) {
+      cel('fire', x - 16, y - 48, 32, 48, Math.floor(t * 9 + x) % 4)
+      glow(x, y - 24, 57, '#ff631480')
+      for (let j = 0; j < 9; j++) {
+        let a = (t * 32 + j * 17) % 118
+        rect(
+          x + sin(x + j + t) * 9 + a * 0.22,
+          y - 31 - a,
+          2,
+          2,
+          j % 3 ? '#fd962c' : '#ffeb88',
+        )
+      }
+    }
+  const town=architecture({c,images,rect,sprite,cel,path,glow,flames,parts})
   return function draw(w) {
     const { p, stage: s, cut, time: t, elapsed: u, ai } = w
     const ash = s >= 7 || (cut === 'crush' && u >= 1.5)
@@ -97,30 +116,13 @@ export function renderer(canvas) {
     function npc(row, x, f = Math.floor(t * 2) % 2, y = 288) {
       cel('people', x - 24, y - 64, 48, 64, f, row)
     }
-    function parts(x, kind, y = 288) {
-      cel('props', x - 32, y - 64, 64, 64, kind)
-    }
-    function flames(x, y) {
-      cel('fire', x - 16, y - 48, 32, 48, Math.floor(t * 9 + x) % 4)
-      glow(x, y - 24, 57, '#ff631480')
-      for (let j = 0; j < 9; j++) {
-        let a = (t * 32 + j * 17) % 118
-        rect(
-          x + sin(x + j + t) * 9 + a * 0.22,
-          y - 31 - a,
-          2,
-          2,
-          j % 3 ? '#fd962c' : '#ffeb88',
-        )
-      }
-    }
     if (s === 11) {
       rect(0, 0, 640, 360, '#08060e')
       c.restore()
       return
     }
     if (w.room) {
-      sprite('room', 0, 0)
+      sprite('room', 0, 0);sprite('hearth',0,0);flames(75,271,t)
       glow(130, 169, 136, '#ffe78562')
       glow(275, 230, 100, '#ffaf4155')
       c.save()
@@ -174,42 +176,11 @@ export function renderer(canvas) {
               24,
               (frame + i) % 4,
             )
-        for (let i = 0; i < 5; i++)
-          sprite('house', i * 233 + 405 - round(cam * 0.56), 202, 72, 54)
       }
-      c.translate(-cam, 0)
-      for (const x of [
-        12, 195, 389, 651, 735, 1010, 1128, 1490, 1940, 2150, 2695,
-      ]) {
-        if (abs(x - cam - 320) > 440) continue
-        if (!ash) {
-          const h = 152 + (x % 48)
-          sprite(
-            'tree',
-            x - h * 0.42 + sin(t + x) * 1.4,
-            288 - h,
-            round(h * 0.84),
-            h,
-          )
-        }
-      }
-      const buildings = ash
-        ? [80, 330, 550, 860, 1270, 1630, 1870, 2140, 2680]
-        : [820, 1030, 1280]
-      for (const x of buildings) {
-        if (abs(x - cam - 320) > 450) continue
-        sprite(ash ? 'ruin' : 'house', x - 96, 144)
-        if (ash) {
-          flames(x - 45, 262)
-          flames(x + 63, 275)
-        }
-      }
-      if (!ash) {
-        parts(645, 1)
-        for (let x = 538; x < 1490; x += 64) parts(x, 2)
-        for (let x = 18; x < 1600; x += 109)
-          if (x < 610 || x > 670) parts(x + sin(x + t * 2) * 2, 3)
-      } else for (const x of cover) parts(x, 0)
+      town.back(w,ash)
+      c.translate(-cam,0)
+      town.houses(w,ash)
+      if(ash)for(const x of cover)parts(x,0)
       if (gloom) rect(cam, 94, 640, 194, 'rgba(49,22,43,' + gloom * 0.28 + ')')
       if (s === 7 || cut === 'mages') {
         for(const g of w.fleet.guards){
@@ -241,32 +212,7 @@ export function renderer(canvas) {
           }
         }
       }
-      const river = ash ? 2272 : 1552
-      const bank = ash ? 2464 : 2000
-      for (let x = Math.floor(cam / 16) * 16; x < cam + 656; x += 16) {
-        if (x >= river && x < bank) {
-          if (s < 10 && !(cut === 'river' && u > 2))
-            cel('tiles', x, 288, 16, 16, 3, +ash)
-          continue
-        }
-        for (let y = floor; y < 360; y += 16)
-          cel('tiles', x, y, 16, 16, +(y > floor), +ash)
-        if (!ash) {
-          const h = sin(x * 6) * 3 + 5
-          path(
-            [
-              [x, 288],
-              [x + sin(t * 3 + x) * 3, 288 - h],
-            ],
-            '#93b634',
-            2,
-          )
-          if (x % 48 === 0) rect(x, 287 - h, 3, 3, '#fff4b2')
-        }
-      }
-      for (const [a, y, b] of w.walls)
-        for (let x = a; x < a + b; x += 16)
-          for (let j = y; j < 288; j += 16) cel('tiles', x, j, 16, 16, 2, +ash)
+      town.ground(w,ash)
       if (s === 0)
         cel('bird', 207 + sin(t) * 5, 225 + sin(t * 3) * 5, 32, 24, frame)
       if (s <= 1) npc(2, 852, w.line >= 0 && s === 1 ? 2 : undefined)

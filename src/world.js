@@ -1,3 +1,4 @@
+import {street,settlement} from './settlement.js'
 import {fleet,machines,posts} from './machines.js'
 import {actor,directPlayer} from './animation.js'
 // Coordinates are measured at the centre of the feet, Y grows downwards.
@@ -141,7 +142,8 @@ export function move(p, held, pressed, walls, bounds, dt, sound) {
     p.x = oldX < x ? x - 8 : x + width + 8
     p.vx = 0
   }
-  let support = floor
+  let support = walls===villageWalls?street(p.x):floor
+  if(p.ground&&walls===villageWalls&&oldY>=street(oldX)-.01)p.y=support
   for (const [x, y, width] of walls)
     if (p.x + 8 > x && p.x - 8 < x + width && oldY <= y)
       support = Math.min(support, y)
@@ -165,6 +167,7 @@ export function move(p, held, pressed, walls, bounds, dt, sound) {
   }
 }
 export const walls = [[480, 256, 64]]
+const villageWalls=walls
 export const cover = [230, 485, 745, 980, 1240, 1420]
 const debris = [
   [600, 256, 48],
@@ -293,6 +296,7 @@ export class World {
   constructor(stage, emit) {
     this.emit = emit
     this.time = 0
+    this.town=settlement(stage)
     this.fleet=fleet()
     this.invasion=stage===6?8:0
     this.start(stage)
@@ -396,6 +400,9 @@ export class World {
     if (this.finished) return
     this.simulate(dt,held,pressed)
     machines(this,dt)
+    if(this.stage>=7 || this.cut==='crush'&&this.elapsed>=this.impactTime){
+      for(const a of this.town.buildings)a.damage=Math.max(a.damage,a.x===1280?2:1)
+    }
     directPlayer(this,dt)
   }
   simulate(dt,held,pressed){
