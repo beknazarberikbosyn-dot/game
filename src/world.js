@@ -1,3 +1,4 @@
+import {fleet,machines,posts} from './machines.js'
 import {actor,directPlayer} from './animation.js'
 // Coordinates are measured at the centre of the feet, Y grows downwards.
 export const floor = 288,
@@ -169,11 +170,11 @@ const debris = [
   [600, 256, 48],
   [1090, 256, 48],
 ]
-export const beams = [410, 1010, 1410]
+export const beams=posts
 export function watch() {
   return { state: 'patrol', heat: 0, wait: 0, target: 0, eye: 0, hidden: false }
 }
-export function scan(ai, p, time, dt) {
+export function scan(ai, p, time, dt, guards) {
   const origin = beams.reduce((a, b) =>
     Math.abs(a - p.x) < Math.abs(b - p.x) ? a : b,
   )
@@ -181,20 +182,18 @@ export function scan(ai, p, time, dt) {
   const sweep = origin + Math.sin(time * 1.25 + origin) * 230
   ai.target =
     ai.state === 'alarm' ? p.x : ai.state === 'search' ? ai.target : sweep
-  const height = p.crouch ? 23 : 38
-  const head = p.y - height
-  const inBeam =
-    Math.abs(
-      p.x - (origin + ((ai.target - origin) * (head - 54)) / (floor - 54)),
-    ) < 84
+  const [eye,top]=guards?.find(g=>g.post===origin)?.lens??[origin,54]
+  const head = p.y - (p.crouch?23:38)
+  const depth=(head-top)/(floor-top)
+  const inBeam=Math.abs(p.x-(eye+(ai.target-eye)*depth))<103*depth
   // Project the sightline at each wall or stone between the sensor and the head.
   const blocked = [...debris, ...cover.map((x) => [x - 28, 255, 56])].some(
     ([x, y, w]) => {
       const edge = clamp(p.x, x, x + w)
       if (edge === p.x) return head >= y
       return (
-        (p.x - edge) * (origin - edge) < 0 &&
-        head + ((54 - head) * (edge - p.x)) / (origin - p.x) >= y
+        (p.x - edge) * (eye - edge) < 0 &&
+        head + ((top - head) * (edge - p.x)) / (eye - p.x) >= y
       )
     },
   )
@@ -294,6 +293,8 @@ export class World {
   constructor(stage, emit) {
     this.emit = emit
     this.time = 0
+    this.fleet=fleet()
+    this.invasion=stage===6?8:0
     this.start(stage)
   }
   start(stage) {
@@ -323,6 +324,9 @@ export class World {
     this.note = null
     this.finished = stage === 11
   }
+  get impactTime(){return 1.5}
+  get struggle(){return Math.pow(Math.sin(this.elapsed*1.8),2)*.6}
+  strike(x,y,k){this.emit('tread',{x,y,k})}
   get near() {
     return this.p.ground && Math.abs(this.p.x - stages[this.stage][1]) <= 44
   }
@@ -391,6 +395,7 @@ export class World {
   update(dt, held, pressed) {
     if (this.finished) return
     this.simulate(dt,held,pressed)
+    machines(this,dt)
     directPlayer(this,dt)
   }
   simulate(dt,held,pressed){
@@ -422,7 +427,7 @@ export class World {
       (1 - Math.exp(-5 * dt))
     if (this.stage === 7) {
       const previous = this.ai.state
-      if (scan(this.ai, this.p, this.time, dt)) this.cinematic('caught')
+      if (scan(this.ai, this.p, this.time, dt,this.fleet.guards)) this.cinematic('caught')
       else if (previous !== this.ai.state && this.ai.state === 'alarm')
         this.emit('alarm')
     }

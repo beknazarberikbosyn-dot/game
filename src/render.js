@@ -1,8 +1,9 @@
+import {machinePainter} from './machines.js'
 import {drawActor} from './animation.js'
 import { cover, clamp, floor } from './world.js'
 
 const names =
-  'profiles sky hills woods house room ruin props tiles tree bird people flock fire boat giant ship'.split(
+  'engine freighter profiles sky hills woods house room ruin props tiles tree bird people flock fire boat giant ship'.split(
     ' ',
   )
 const images = {}
@@ -55,6 +56,7 @@ export function renderer(canvas) {
     c.fillStyle = g
     c.fillRect(x - r, y - r, r * 2, r * 2)
   }
+  const {iron,ship}=machinePainter(c,images,glow)
   return function draw(w) {
     const { p, stage: s, cut, time: t, elapsed: u, ai } = w
     const ash = s >= 7 || (cut === 'crush' && u >= 1.5)
@@ -151,66 +153,15 @@ export function renderer(canvas) {
           const x = ((i * 97 + t * 11) % 880) - 100
           rect(x, Math.floor((i * 13) % 110), 136, 12, '#251d3040')
         }
-        if (cut === 'arrival' || s === 6) {
-          for (let i = 0; i < 3; i++) {
-            const x =
-              448 - i * 237 + (cut === 'arrival' ? Math.max(0, 4 - u) * 103 : 0)
-            const y = 6 + i * 10
-            sprite('ship', x, y)
-            const drop =
-              cut === 'arrival' ? clamp((u - 2.8 - i * 0.36) / 2.5, 0, 1) : 1
-            if (drop) {
-              c.save()
-              c.beginPath()
-              c.rect(x, y + 64, 224, 208)
-              c.clip()
-              sprite('giant', x + 50, y + 64 - 188 * (1 - drop), 118, 188)
-              c.restore()
-              for (const a of [-1, 1])
-                path(
-                  [
-                    [x + 110 + a * 44, y + 62],
-                    [x + 110 + a * 44 * (1 - drop), y + 62 + drop * 25],
-                  ],
-                  '#14151c',
-                  6,
-                )
-            }
-          }
-        } else {
-          for (let j = 0; j < 3; j++) {
-            const x = round(((j * 406 + t * 9 - cam * 0.2 + 1218) % 1218) - 140)
-            const stride = sin(t * 2 + j)
-            c.globalAlpha = 0.52
-            for (let leg = 0; leg < 2; leg++) {
-              const phase = stride * (leg ? 1 : -1)
-              c.drawImage(
-                images.giant,
-                leg * 80,
-                134,
-                80,
-                122,
-                x + leg * 55 + round(phase * 12),
-                151 - round(Math.max(0, phase) * 11),
-                55,
-                84,
-              )
-            }
-            c.drawImage(
-              images.giant,
-              0,
-              0,
-              160,
-              134,
-              x,
-              61 + round(abs(stride) * 3),
-              110,
-              93,
-            )
-            c.globalAlpha = 1
-          }
+        c.save()
+        c.translate(-cam,0)
+        if(!ash)for(const a of w.fleet.ships)ship(a)
+        else{
+          c.globalAlpha=.5
+          for(const g of w.fleet.march)if(abs(g.x-cam-320)<450)iron(g)
         }
-        c.globalAlpha = 1
+        c.restore()
+        c.globalAlpha=1
       }
       if (!ash) {
         if (s < 6)
@@ -261,46 +212,10 @@ export function renderer(canvas) {
       } else for (const x of cover) parts(x, 0)
       if (gloom) rect(cam, 94, 640, 194, 'rgba(49,22,43,' + gloom * 0.28 + ')')
       if (s === 7 || cut === 'mages') {
-        const a = ai.eye || 410,
-          b = ai.target || 410
-        sprite('giant', a - 80, 32 + sin(t * 3) * 2)
-        const head = round((b - a) * 0.035)
-        c.drawImage(images.giant, 50, 0, 60, 35, a - 30 + head, 32, 60, 35)
-        if (cut === 'mages' && u >= 2.5 && u < 3.6) {
-          const lift = Math.min(1, (u - 2.5) * 2)
-          c.drawImage(
-            images.giant,
-            79,
-            135,
-            57,
-            121,
-            a - 1 + lift * 202,
-            167 - 70 * sin(lift * Math.PI),
-            57,
-            121,
-          )
+        for(const g of w.fleet.guards){
+         if(abs(g.x-cam-320)<600)iron(g,cut!=='mages',ai.eye===g.post&&ai.state==='alarm')
         }
-        if (cut !== 'mages') {
-          const color =
-            ai.state === 'alarm'
-              ? '#ff1e23a0'
-              : 'rgba(255,125,65,' + (0.23 + ai.heat * 0.28) + ')'
-          path(
-            [
-              [a - 5, 54],
-              [a + 5, 54],
-              [b + 103, 288],
-              [b - 103, 288],
-            ],
-            color,
-          )
-          glow(
-            a + (b - a) * 0.065,
-            54,
-            34 + ai.heat * 16 * sin(t * 20),
-            '#ff3216',
-          )
-        } else if (u < 3) {
+        if(cut==='mages'&&u<3){
           for (let j = 0; j < 3; j++) {
             const x = 1580 + j * 35
             npc(4, x, 2)
@@ -424,20 +339,10 @@ export function renderer(canvas) {
             '#c7d4bc',
           )
       }
-      const x = round(840 - u * 110)
-      sprite('giant', x - 80, 32)
-      path(
-        [
-          [x, 56],
-          [x - 152, 303],
-          [x + 32, 303],
-        ],
-        '#fa592b68',
-      )
+      c.save();c.translate(-cam,0);iron(w.fleet.ford,true);c.restore()
     }
-    if (cut === 'crush' && u < 2) {
-      const y = round(Math.min(0, (u - 1.5) * 260))
-      c.drawImage(images.giant, 29, 184, 52, 72, 156, y - 83, 280, 375)
+    if(cut==='crush'&&u<2){
+     c.save();c.translate(-cam,0);iron(w.fleet.crusher);c.restore()
     }
     if (hit >= 0 && hit < 1) {
       for (let i = 0; i < 62; i++)

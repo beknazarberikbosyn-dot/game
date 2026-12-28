@@ -1,0 +1,184 @@
+import {entity} from './animation.js'
+const {sin,cos,atan2,PI,floor,abs,round,hypot}=Math
+const unit=t=>Math.min(1,Math.max(0,t))
+export function ease(t){t=unit(t);return t*t*(3-2*t)}
+export const posts=[410,1010,1410]
+export function giant(id,x,y,scale=1){
+ return {...entity(id,x,y,168*scale,256*scale,'foot','observe'),scale,post:x,clock:0,
+  yaw:0,turn:0,feet:[],lens:[x,y-235],target:x,steps:0}
+}
+// Two equal rigid segments of length 64. The normal sets the bend direction.
+function leg(hip,ankle,side){
+ const [x,y]=hip,dx=ankle[0]-x,dy=ankle[1]-y
+ const reach=hypot(dx,dy)
+ const k=Math.sqrt(Math.max(0,64**2-reach**2/4))/reach
+ return [x+dx/2+side*dy*k,y+dy/2-side*dx*k]
+}
+const rotate=([x,y],a,dx,dy)=>[x+dx*cos(a)-dy*sin(a),y+dx*sin(a)+dy*cos(a)]
+export function articulate(g,dt,impact){
+ // A foot stays at its last landing until it is that foot's turn to move.
+ const phase=g.clock/1.8,n=floor(phase),f=phase-n,swing=n%2?1:-1
+ const traveling=g.vx!==0,stomp=g.stomp??0
+ const bounce=sin(PI*unit((f-.8)*5))
+ const root=[-swing*4*sin(PI*f)+g.turn*4,-131+(traveling?bounce*6:0)+2*sin(g.anim*2)+stomp*5]
+ g.hip=root
+ const tilt=.026*sin(g.anim*2)+g.turn*.075-stomp*.1
+ g.tilt=tilt
+ g.chest=rotate(root,tilt,0,-82)
+ g.neck=rotate(g.chest,tilt,0,-6)
+ g.head=tilt+g.yaw*.26
+ const lens=rotate(g.neck,g.head,g.yaw*13,-30)
+ g.lens=[g.x+lens[0]*g.scale,g.y+lens[1]*g.scale]
+ g.arms=[]
+ for(const side of [-1,1]){
+   const hip=rotate(root,tilt,25*side,0)
+   const footPhase=side===swing?ease((f-.13)/.67):0
+   const height=side===swing?sin(PI*footPhase)*(g.high?45:23):0
+   const stride=g.vx*1.8/g.scale
+   // On a straight walk hip travels one stride and swing foot travels two.
+   const offset=side===swing?stride*(-1-f+2*footPhase):stride*(-f)
+   const ankle=[25*side+offset,-19-height-(side===1?stomp*69:0)]
+   const knee=leg(hip,ankle,side)
+   g.feet[side===1?1:0]={hip,knee,ankle}
+   const shoulder=rotate(g.chest,tilt,side*49,13)
+   const a=side*(.28+.08*sin(g.anim*2-.9))+.25*sin(PI*phase-.56)+stomp*side*.49
+   const elbow=rotate(shoulder,-a,0,55)
+   const hand=rotate(elbow,-a+side*.15,0,51)
+   g.arms.push({shoulder,elbow,hand})
+   if(side===swing&&g.steps<floor(phase+.2)){
+     g.steps=floor(phase+.2)
+     impact?.(g.x+ankle[0]*g.scale,g.y,g.scale)
+   }
+ }
+}
+export function follow(g,target,dt){
+ g.target=target
+ const aim=Math.max(-1,Math.min(1,(target-g.x)/136))
+ g.yaw+=(aim-g.yaw)*(1-Math.exp(-5*dt))
+ g.turn+=(g.yaw-g.turn)*(1-Math.exp(-1.4*dt))
+}
+export function fleet(){
+ const ships=[1195,1485,1775].map((x,i)=>({
+   ...entity('ship'+i,x-430,48,260,92,'none','deploy'),port:x,face:1,
+   angle:0,delay:i*.5,drop:0,open:0,cargo:giant('cargo'+i,x,259,.64)
+ }))
+ const guards=posts.map((x,i)=>giant('watch'+i,x,288))
+ const march=[0,1,2,3].map(i=>giant('march'+i,150+i*760,234,.55))
+ const crusher=giant('crusher',1180,288,4)
+ const ford=giant('ford',2240,291,.91)
+ return {ships,guards,march,crusher,ford}
+}
+export function machines(w,dt){
+ const {ships,guards,march,crusher,ford}=w.fleet
+ const impact=(x,y,k)=>w.strike(x,y,k)
+ const s=w.stage,u=w.elapsed
+ if(s===6||w.cut==='arrival'){
+   const t=w.invasion+=dt
+   for(const ship of ships){
+     const a=Math.max(0,t-ship.delay)
+     const old=ship.x
+     ship.x=ship.port-430*(1-ease(a/5))+Math.max(0,a-8)*10
+     ship.vx=(ship.x-old)/dt
+     ship.anim=a*11
+     ship.y=46+sin(a*1.7)*2+ship.delay*13
+     ship.angle=sin(a*1.3)*.024
+     ship.open=ease((a-3.6)/.8)
+     const prev=ship.drop
+     ship.drop=ease((a-4.3)/2.4)
+     ship.state=ship.drop===1?'released':ship.open?'deploy':'cruise'
+     const g=ship.cargo
+     if(prev<1){
+       g.x=ship.x+sin(a*2)*4
+       g.y=ship.y+29+ship.drop*(259-ship.y-29)
+       if(ship.drop===1)impact(g.x,g.y,.64)
+     }else{g.vx=7;g.x+=dt*g.vx;g.clock+=dt}
+     g.anim+=dt
+     follow(g,g.x+sin(a)*70,dt)
+     articulate(g,dt,impact)
+   }
+ }
+ if(w.cut==='crush'){
+   crusher.stomp=1-ease((u-w.impactTime+1.1)/1.1)
+   crusher.state='crush';crusher.anim+=dt;articulate(crusher,dt)
+ }
+ if(s<7)return
+ for(const g of guards){
+   const engaged=w.ai.eye===g.post&&w.ai.state!=='patrol'
+   const trapped=w.cut==='mages'&&g.post===1410
+   g.anim+=dt
+   g.stomp=trapped?w.struggle:0
+   g.state=trapped?'resist':engaged?w.ai.state:'scan'
+   const target=trapped?1600:engaged?w.ai.target:g.x+sin(w.time*1.25+g.post)*230
+   follow(g,target,dt)
+   articulate(g,dt)
+ }
+ for(const g of march){
+   g.vx=8;g.x+=g.vx*dt;g.clock+=dt;g.anim+=dt;g.state='walk'
+   g.high=g.x%380<80
+   follow(g,g.x+sin(g.clock)*140,dt);articulate(g,dt,impact)
+ }
+ if(w.cut==='river'||s>=10){
+   ford.vx=15;ford.x+=dt*ford.vx;ford.anim+=dt;ford.clock+=dt
+   follow(ford,ford.x+sin(ford.anim*.74)*140,dt);articulate(ford,dt,impact)
+ }
+}
+
+export function machinePainter(c,images,glow){
+ function part(id,joint,pivot,angle=0,scale=1){
+   c.save();c.translate(...joint);c.rotate(angle);c.scale(scale,scale)
+   c.drawImage(images.engine,id%4*128,floor(id/4)*128,128,128,-64,-pivot,128,128)
+   c.restore()
+ }
+ function segment(id,a,b){
+   part(id,a,9,atan2(a[0]-b[0],b[1]-a[1]))
+ }
+ function iron(g,beam=false,alarm=false){
+   if(!g.hip)return
+   c.save();c.translate(round(g.x),round(g.y));c.scale(g.scale,g.scale)
+   for(const {hip,knee,ankle} of g.feet){
+     segment(6,hip,knee);segment(7,knee,ankle)
+     part(8,ankle,11);part(9,knee,26,0,.84)
+   }
+   part(10,g.hip,31,g.tilt)
+   for(const {shoulder,elbow,hand} of g.arms){
+     segment(3,shoulder,elbow);segment(4,elbow,hand)
+     part(9,elbow,26,0,.77);part(5,hand,10)
+   }
+   part(0,g.chest,27,g.tilt)
+   for(const {shoulder} of g.arms)part(2,shoulder,34,g.tilt,.87)
+   part(1,g.neck,59,g.head)
+   c.translate(...g.neck);c.rotate(g.head)
+   c.fillStyle=alarm?'#fff8bd':'#ff973c';c.fillRect(g.yaw*13-4,-32,8,4)
+   c.restore()
+   const [x,y]=g.lens
+   glow(x,y,18*g.scale,alarm?'#ff2816':'#ff7e2955')
+   if(beam){
+     c.fillStyle=alarm?'#ff3b2a70':'#ffc06147'
+     c.beginPath();c.moveTo(x,y);c.lineTo(g.target-103,g.y);c.lineTo(g.target+103,g.y);c.fill()
+   }
+ }
+ function ship(a){
+   c.save()
+   c.translate(round(a.x),round(a.y));c.rotate(a.angle);c.scale(a.face*.82,.82)
+   c.drawImage(images.freighter,-160,-48)
+   c.fillStyle='#291c24'
+   c.fillRect(-140,12+round(-31*cos(a.anim)),4,round(62*cos(a.anim)))
+   c.fillRect(-45,43,90,9)
+   for(const k of [-1,1]){
+     c.save();c.translate(k*45,49);c.rotate(-k*a.open*1.42)
+     c.fillStyle='#734632';c.fillRect(k<0?0:-44,0,44,5);c.restore()
+   }
+   c.restore()
+   if(!a.drop)return
+   const g=a.cargo
+   c.save();if(a.drop<1){c.beginPath();c.rect(a.x-220,a.y+37,440,300);c.clip()}
+   if(a.drop<1){
+     c.strokeStyle='#302532';c.lineWidth=2
+     for(const k of [-1,1]){
+       c.beginPath();c.moveTo(a.x+40*k,a.y+34);c.lineTo(g.x+32*k,g.y-112);c.stroke()
+     }
+   }
+   iron(g);c.restore()
+ }
+ return {iron,ship}
+}
