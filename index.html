@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  />
+  <title>GAME</title>
+  <link rel="icon" href="assets/tree.png" />
+  <link rel="stylesheet" href="style.css" />
+  <main id="stage">
+    <canvas width="640" height="360" aria-label="GAME"></canvas>
+    <div id="hud" hidden>
+      <div id="goal"></div>
+      <button id="pause" aria-label="Пауза">II</button>
+      <div id="prompt"></div>
+      <div id="subtitle" aria-live="polite"></div>
+    </div>
+    <div id="menu">
+      <div class="plate"></div>
+      <div class="motes"></div>
+      <div id="frame"></div>
+      <section id="panel"></section>
+      <div id="utils"></div>
+    </div>
+    <div id="turn"></div>
+    <div id="touch" hidden>
+      <button data-key="left">◀</button><button data-key="right">▶</button
+      ><button data-key="down">▼</button> <button data-key="run">»</button
+      ><button data-key="use">✦</button><button data-key="jump">↑</button>
+    </div>
+    <output id="notice" role="status"></output>
+  </main>
+  <script type="module" src="src/main.js"></script>
+</html>
