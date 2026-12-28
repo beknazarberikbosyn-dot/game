@@ -37,9 +37,9 @@ export function shock(w,x,y,k){
  const distance=Math.abs(w.p.x-x)
  w.fx.shock=Math.max(w.fx.shock,k/(1+(distance/210)**2))
  burst(w,x,y,'dust',k<.7?5:12,k)
- if(w.cut==='arrival'||w.stage===6)damage(w,x,1)
+ if((w.cut==='arrival'||w.stage===6)&&abs(x-1280)>=88)damage(w,x,1)
  if(w.stage===7&&k>.5&&y<260)damage(w,x,2)
- if(w.cut==='river')splash(w,x)
+ if(w.cut==='river'&&x>=2272&&x<=2464)splash(w,x)
 }
 export function splash(w,x){
  burst(w,x,300,'spray',18)
@@ -59,8 +59,9 @@ export function weatherStep(w,dt){
    if(!w.invasion){
      const fly=Math.max(0,beat-4)/11
      bird.x=bird.nest+sin(fly*6.28)*180
-     bird.y=99+bird.offset%62-56*sin(fly*3.14)+sin(fly*18)*14
-     bird.vx=cos(fly*6.28)*102
+     const perch=street(bird.nest)-(142+bird.nest%71)*.96
+     bird.y=perch-55*sin(fly*Math.PI)+sin(fly*6*Math.PI)*12
+     bird.vx=fly?cos(fly*6.28)*102:0
      bird.state=fly?'fly':'perch'
    }else{
      bird.vx=-105+bird.offset;bird.vy=-29-bird.offset
@@ -114,10 +115,9 @@ export function atmosphere({c,images,rect,path,sprite,glow}){
  }
  function birds(w){
    c.save()
-   c.translate(-w.cam,0)
    for(const a of w.fx.birds){
      if(abs(a.x-w.cam-320)>343)continue
-     c.save();c.translate(round(a.x),round(a.y));c.scale(Math.sign(a.vx),1)
+     c.save();c.translate(round(a.x),round(a.y));c.scale(Math.sign(a.vx)||1,1)
      c.drawImage(images.bird,32*(a.state==='perch'?1:floor(a.anim)%4),0,32,24,-9,-10,18,14)
      c.restore()
    }
@@ -203,11 +203,13 @@ export function atmosphere({c,images,rect,path,sprite,glow}){
      }
      if(w.stage<7)for(const a of w.fleet.ships){
        if(!w.invasion)break
+       c.globalAlpha=ease((w.invasion-2)/1.5)
        for(let j=0;j<8;j++){
          const age=(t+j*.31)%2.48
          glow(a.x-75-age*32,a.y-age*18,round(13+age*11),'#221d2e95')
        }
      }
+     c.globalAlpha=1
      for(let j=0;j<fx.particles.length;j++){
        const a=fx.particles[j]
        if(!a.active||abs(a.x-cam-320)>392||reduced.matches&&j%3)continue

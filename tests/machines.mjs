@@ -76,3 +76,19 @@ test('a resumed invasion never repeats the release of cargo or evacuation',()=>{
  assert.ok(w.people.villagers.every(a=>!a.active))
  assert.ok(!events.includes('tread'))
 })
+
+test('a giant releases its recovering leg and a river crossing puts feet below the waterline',()=>{
+ const w=new World(7,()=>{})
+ w.cinematic('mages')
+ const g=w.fleet.guards[2]
+ for(let i=0;i<7*120;i++)w.update(tick,{},{})
+ assert.equal(g.state,'resist')
+ assert.ok(g.feet[1].ankle[1]<-19)
+ for(let i=0;i<4*120;i++)w.update(tick,{},{})
+ assert.equal(g.state,'recover')
+ assert.equal(g.feet[1].ankle[1],-19)
+ const bank=new World(9,()=>{})
+ bank.cinematic('river')
+ for(let i=0;i<11*120;i++)bank.update(tick,{},{})
+ assert.ok(bank.fleet.ford.y>300)
+})

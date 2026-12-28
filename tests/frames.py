@@ -31,22 +31,46 @@ with sync_playwright() as api:
    w.update(tick,{},{})
    draw(w)
  }
+ window.bench=async s=>{
+   const canvas=document.querySelector('canvas')
+   canvas.width=1280
+   canvas.height=720
+   const w=new World(s,()=>{})
+   if(s===7){w.p.x=1240;w.cam=940}
+   const start=await new Promise(requestAnimationFrame)
+   let frames=0,last=start,acc=0
+   while(last-start<2500){
+     const now=await new Promise(requestAnimationFrame)
+     acc+=Math.min(.1,(now-last)/1000)
+     while(acc>=tick){w.update(tick,{},{});acc-=tick}
+     draw(w)
+     frames++
+     last=now
+   }
+   return (1000*frames/(last-start)).toFixed(1)
+ }
  window.scene=(s,x,cut,sec)=>{
    const w=new World(s,()=>{})
    w.p.x=x
    w.cam=Math.max(0,Math.min(w.maxCam,x-300))
-   if(cut)w.cinematic(cut)
+   if(cut==='dialogue'){
+     for(let i=0;i<3;i++)w.interact()
+   }else if(cut)w.cinematic(cut)
    for(let i=0;i<sec*120;i++)w.update(tick,{},{})
    draw(w)
  }
  }""")
  for name,params in {
-    'field':[0,120,'',1.5],'square':[1,695,'',3],'home':[3,300,'',3],
+    'bed':[3,318,'dialogue',2],'talk':[8,1866,'dialogue',2],'field':[0,120,'',1.5],'square':[1,695,'',3],'home':[3,300,'',3],
     'landing':[5,1634,'arrival',7],'attack':[6,1280,'crush',5.8],
     'ruin':[7,310,'',2],'spell':[7,1530,'mages',6],
     'father':[8,1860,'',1],'shore':[9,2370,'river',7],'wake':[6,1280,'crush',16],'last':[10,2610,'end',5]}.items():
     page.evaluate('args=>scene(...args)',params)
     if os.getenv('SHOTS'):page.screenshot(path='/tmp/'+name+'.png')
+ if os.getenv('BENCH'):
+    for stage in (0,7):
+       fps=page.evaluate('s=>bench(s)',stage)
+       print(f'1280x720, stage {stage}, mean {fps} FPS')
  assert not errors,errors
  print("Rendered checkpoints and scenes, 30/60/120 Hz simulation matched")
  b.close()

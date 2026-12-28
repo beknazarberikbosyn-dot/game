@@ -146,7 +146,10 @@ export function renderer(canvas) {
         rect(0,0,640,288,fx.haze[+ash])
         c.save()
         c.translate(-cam,0)
-        if(!ash)for(const a of w.fleet.ships)ship(a)
+        if(!ash){
+          c.globalAlpha=gloom*ease((w.invasion-2)/1.5)
+          for(const a of w.fleet.ships)if(abs(a.x-cam-320)<550||abs(a.cargo.x-cam-320)<430)ship(a)
+        }
         else{
           c.globalAlpha=.5
           for(const g of w.fleet.march)if(abs(g.x-cam-320)<450)iron(g)
@@ -154,10 +157,10 @@ export function renderer(canvas) {
         c.restore()
         c.globalAlpha=1
       }
-      if(!ash)fx.birds(w)
       town.back(w,ash)
       c.translate(-cam,0)
       town.houses(w,ash)
+      if(!ash)fx.birds(w)
       if(ash)for(const x of cover)parts(x,0)
       if (gloom) rect(cam, 0, 640, 288, 'rgba(49,22,43,' + gloom * 0.28 + ')')
       if (s>=7&&s<10) {
@@ -197,7 +200,7 @@ export function renderer(canvas) {
       if(s===0){
         const a=cut==='letter'?ease(u/3.5):w.line>=0?1:0
         const x=284+sin(t)*8
-        const bx=x+(p.x+30-x)*a,by=148+sin(t*3)*4+(270-148)*a
+        const bx=x+(p.x+30-x)*a,by=(148+sin(t*3)*4)*(1-a)+(p.y-17)*a
         c.save();c.translate(round(bx),round(by));c.scale(-.56-a*.36,.56+a*.36)
         cel('bird',-16,-10,32,24,a===1?1:frame)
         if(w.line<0&&u<3.6){rect(5,3,11,7,'#fff1c1');rect(9,5,3,3,'#a03632')}
@@ -208,7 +211,7 @@ export function renderer(canvas) {
         const elapsed=t-w.departure.time
         if(elapsed<3)cel('bird',w.departure.x-16+elapsed*116,w.departure.y-10-elapsed*114+sin(elapsed*12)*6,32,24,frame)
       }
-      if(s===7&&w.people.cast.child.active)story('child')
+      if((s===7||s===8&&w.people.cast.child.rescued)&&w.people.cast.child.active)story('child')
       if (s === 8||s===9) {
         story('apothecary')
         path(

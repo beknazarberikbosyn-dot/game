@@ -208,7 +208,7 @@ export function residents(w,dt){
    if(name==='mother'||name==='grandfather'){
      if(!w.inside)continue
    }else if(name==='child'){
-     if(s!==7||!a.active)continue
+     if((s!==7&&!(s===8&&a.rescued))||!a.active)continue
    }else if(s<8||s>9)continue
    a.speaking=w.speaker===name
    let state='idle',mood='neutral'
@@ -231,7 +231,7 @@ export function residents(w,dt){
      mood='worry'
      state='hide'
      if(a.rescued&&!w.note){
-       if(walk(a,1560,152,dt))state='run'
+       if(walk(a,2310,152,dt))state='run'
        else if(a.x-w.p.x>370)a.active=false
        for(const [x,y,width] of w.walls){
          const jump=(a.x-x+38)/(width+76)

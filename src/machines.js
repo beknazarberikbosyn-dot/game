@@ -1,5 +1,5 @@
 import {entity} from './animation.js'
-const {sin,cos,atan2,PI,floor,abs,round,hypot}=Math
+const {sin,cos,atan2,PI,floor,round,hypot}=Math
 const unit=t=>Math.min(1,Math.max(0,t))
 export function ease(t){t=unit(t);return t*t*(3-2*t)}
 export const posts=[410,1010,1410]
@@ -33,13 +33,18 @@ export function articulate(g,dt,impact){
  for(const side of [-1,1]){
    const hip=rotate(root,tilt,25*side,0)
    const footPhase=side===swing?ease((f-.13)/.67):0
-   const height=side===swing?sin(PI*footPhase)*(g.high?45:23):0
+   if(n!==g.stepIndex){
+     g.highStep=g.high
+     g.stepIndex=n
+   }
+   const height=side===swing?sin(PI*footPhase)*(g.highStep?45:23):0
    const stride=g.vx*1.8/g.scale
    // On a straight walk hip travels one stride and swing foot travels two.
-   const offset=side===swing?stride*(-1-f+2*footPhase):stride*(-f)
+   const offset=side===swing?stride*((n===0?footPhase:2*footPhase-1)-f):stride*(-f)
    const ankle=[25*side+offset,-19-height-(side===1?stomp*69:0)]
    const knee=leg(hip,ankle,side)
-   g.feet[side===1?1:0]={hip,knee,ankle}
+   const roll=height>.01?sin(PI*2*footPhase)*.19:0
+   g.feet[side===1?1:0]={hip,knee,ankle,roll}
    const shoulder=rotate(g.chest,tilt,side*49,13)
    const a=side*(.28+.08*sin(g.anim*2-.9))+.25*sin(PI*phase-.56)+stomp*side*.49
    const elbow=rotate(shoulder,-a,0,55)
@@ -63,7 +68,7 @@ export function fleet(){
    angle:0,delay:i*.5,drop:0,open:0,cargo:giant('cargo'+i,x,259,.64)
  }))
  const guards=posts.map((x,i)=>giant('watch'+i,x,288))
- const march=[0,1,2,3].map(i=>({...giant('march'+i,150+i*760,234,.55),clock:i*.41,anim:i*.41}))
+ const march=[0,1,2,3].map(i=>({...giant('march'+i,150+i*760,258,.55),clock:i*.41,anim:i*.41}))
  const crusher=giant('crusher',1180,288,4)
  const ford=giant('ford',2165,291,.91)
  return {ships,guards,march,crusher,ford}
@@ -82,7 +87,7 @@ export function machines(w,dt){
      ship.anim=a*11
      ship.y=46+sin(a*1.7)*2+ship.delay*13
      ship.angle=sin(a*1.3)*.024
-     ship.open=ease((a-3.6)/.8)
+     ship.open=ease((a-3.6)/.8)*(1-ease((a-6.8)/.9))
      const prev=ship.drop
      ship.drop=ease((a-4.3)/2.4)
      ship.state=ship.drop===1?'released':ship.open?'deploy':'cruise'
@@ -107,7 +112,7 @@ export function machines(w,dt){
    const trapped=w.cut==='mages'&&g.post===1410
    g.anim+=dt
    g.stomp=trapped?w.struggle:0
-   g.state=trapped?'resist':engaged?g.sensor.state:'scan'
+   g.state=trapped?(u<w.breakTime?'resist':'recover'):engaged?g.sensor.state:'scan'
    const target=trapped?1600:engaged?g.sensor.target:g.x+sin(w.time*1.25+g.post)*230
    follow(g,target,dt)
    articulate(g,dt)
@@ -122,6 +127,7 @@ export function machines(w,dt){
  }
  if(w.cut==='river'||s>=10){
    ford.vx=17;ford.x+=dt*ford.vx;ford.anim+=dt;ford.clock+=dt
+   ford.y=291+34*ease((ford.x-2252)/46)*(1-ease((ford.x-2424)/50))
    follow(ford,ford.x+sin(ford.anim*.74)*140,dt);articulate(ford,dt,impact)
  }
 }
@@ -135,12 +141,34 @@ export function machinePainter(c,images,glow){
  function segment(id,a,b){
    part(id,a,9,atan2(a[0]-b[0],b[1]-a[1]))
  }
+ // The lower rod disappears inside the cylinder as the knee bends.
+ function piston([x,y],[bx,by],side){
+   const length=hypot(bx-x,by-y)
+   c.save();c.translate(x,y);c.rotate(atan2(x-bx,by-y))
+   c.translate(17*side,0)
+   for(const [width,h,color] of [[8,length,'#231922'],[4,length,'#edbb7a'],[10,33,'#281d27'],[6,31,'#a96037'],[2,31,'#ecc273']]){
+     c.fillStyle=color;c.fillRect(-width/2,0,width,h)
+   }
+   c.restore()
+ }
  function iron(g,beam=false,alarm=false){
    if(!g.hip)return
    c.save();c.translate(round(g.x),round(g.y));c.scale(g.scale,g.scale)
-   for(const {hip,knee,ankle} of g.feet){
+   if(g.scale<=1){
+     c.fillStyle='#170e2280'
+     c.beginPath();c.ellipse(0,0,92,8,0,0,2*PI);c.fill()
+     for(const sign of [-1,1]){
+       for(let i=0;i<4;i++){
+         const t=(g.anim*.65+i*.22+sign*.13+1)%1
+         glow(g.chest[0]+sign*(36+t*32),g.chest[1]-23-t*49,8+15*t,'#cab59d33')
+       }
+     }
+   }
+   for(const {hip,knee,ankle,roll} of g.feet){
      segment(6,hip,knee);segment(7,knee,ankle)
-     part(8,ankle,11);part(9,knee,26,0,.84)
+     const side=Math.sign(hip[0])
+     piston(rotate(hip,0,0,30),rotate(knee,0,0,16),side)
+     part(8,ankle,11,roll);part(9,knee,26,0,.84)
    }
    part(10,g.hip,31,g.tilt)
    for(const {shoulder,elbow,hand} of g.arms){

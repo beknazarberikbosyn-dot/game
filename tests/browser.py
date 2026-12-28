@@ -14,6 +14,7 @@ with sync_playwright() as api:
     page.set_default_timeout(4500)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type=="error" else None)
     page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
     page.add_init_script("""
       let clock=0,queue=[];
