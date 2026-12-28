@@ -1,3 +1,4 @@
+import {actor,directPlayer} from './animation.js'
 // Coordinates are measured at the centre of the feet, Y grows downwards.
 export const floor = 288,
   tick = 1 / 120
@@ -98,8 +99,7 @@ export function valid(s) {
 }
 export function player(x) {
   return {
-    x,
-    y: floor,
+    ...actor('flock','flock',x,floor),
     vx: 0,
     vy: 0,
     ground: true,
@@ -134,6 +134,7 @@ export function move(p, held, pressed, walls, bounds, dt, sound) {
   const oldX = p.x,
     oldY = p.y
   p.x = clamp(p.x + p.vx * dt, ...bounds)
+  if (p.x===oldX) p.vx=0
   for (const [x, y, width] of walls) {
     if (oldY <= y || p.x + 8 <= x || p.x - 8 >= x + width) continue
     p.x = oldX < x ? x - 8 : x + width + 8
@@ -309,6 +310,7 @@ export class World {
     if ([0, 1, 2, 7, 8].includes(stage)) this.bounds[1] = stages[stage][1] + 66
     this.maxCam = this.room ? 0 : stage < 7 ? 1280 : 2160
     this.p = player(stages[stage][0])
+    directPlayer(this,0)
     if (stage === 6) this.p.face = -1
     this.cam = clamp(this.p.x - 300, 0, this.maxCam)
     this.ai = watch()
@@ -388,6 +390,10 @@ export class World {
   }
   update(dt, held, pressed) {
     if (this.finished) return
+    this.simulate(dt,held,pressed)
+    directPlayer(this,dt)
+  }
+  simulate(dt,held,pressed){
     this.time += dt
     this.fade = Math.max(0, this.fade - dt)
     if (this.cut) {

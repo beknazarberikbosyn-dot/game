@@ -1,0 +1,52 @@
+"""Exercise the live modules across frame rates without modifying the game."""
+import os
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as api:
+ b=api.chromium.launch(executable_path=os.getenv("CHROME","/usr/bin/chromium"))
+ page=b.new_page(viewport={'width':960,'height':540})
+ errors=[]
+ page.on("pageerror",lambda e: errors.append(str(e)))
+ page.on("console",lambda m:errors.append(m.text) if m.type=="error" else None)
+ page.goto(os.getenv("GAME_URL","http://127.0.0.1:3000"))
+ page.wait_for_selector('h1')
+ page.evaluate("""async()=>{
+ const {World,tick,snapshot,valid}=await import('./src/world.js')
+ const {renderer}=await import('./src/render.js')
+ const draw=renderer(document.querySelector('canvas'))
+ document.querySelector('#menu').hidden=true
+ const outcomes=[]
+ for(const fps of [30,60,120]){
+  const w=new World(0,()=>{})
+  for(let i=0;i<fps;i++){
+   for(let j=0;j<120/fps;j++)w.update(tick,{right:true},{})
+   draw(w)
+  }
+  outcomes.push([w.p.x,w.p.y,w.p.state,w.p.phase])
+ }
+ if(new Set(outcomes.map(JSON.stringify)).size!==1)throw Error('frame dependence')
+ for(let s=0;s<12;s++){
+   if(!valid(snapshot(s)))throw Error('save '+s)
+   const w=new World(s,()=>{})
+   w.update(tick,{},{})
+   draw(w)
+ }
+ window.scene=(s,x,cut,sec)=>{
+   const w=new World(s,()=>{})
+   w.p.x=x
+   w.cam=Math.max(0,Math.min(w.maxCam,x-300))
+   if(cut)w.cinematic(cut)
+   for(let i=0;i<sec*120;i++)w.update(tick,{},{})
+   draw(w)
+ }
+ }""")
+ for name,params in {
+    'field':[0,120,'',1.5],'square':[1,695,'',3],'home':[3,300,'',3],
+    'landing':[5,1634,'arrival',7],'attack':[6,1280,'crush',1],
+    'ruin':[7,310,'',2],'spell':[7,1530,'mages',2.5],
+    'father':[8,1860,'',1],'shore':[9,2370,'river',3],'last':[10,2610,'end',5]}.items():
+    page.evaluate('args=>scene(...args)',params)
+    if os.getenv('SHOTS'):page.screenshot(path='/tmp/'+name+'.png')
+ assert not errors,errors
+ print("Rendered checkpoints and scenes, 30/60/120 Hz simulation matched")
+ b.close()

@@ -1,7 +1,8 @@
+import {drawActor} from './animation.js'
 import { cover, clamp, floor } from './world.js'
 
 const names =
-  'sky hills woods house room ruin props tiles tree bird people flock fire boat giant ship'.split(
+  'profiles sky hills woods house room ruin props tiles tree bird people flock fire boat giant ship'.split(
     ' ',
   )
 const images = {}
@@ -16,53 +17,6 @@ export async function loadArt() {
   )
 }
 const { sin, cos, round, abs } = Math
-const clips = [
-  [6, 4],
-  [8, 10],
-  [8, 14],
-  [2, 24],
-  [2, 8],
-  [2, 8],
-  [3, 20],
-  [2, 10],
-  [4, 8],
-  [3, 12],
-  [6, 8],
-  [6, 8],
-  [4, 4],
-  [6, 10],
-]
-export function pose(w) {
-  const p = w.p,
-    t = w.elapsed
-  if (w.cut === 'end' || (w.cut === 'crush' && t > 1.5))
-    return [10, Math.min(5, Math.floor(t * 8))]
-  if (w.cut === 'river' && t > 2) return [11, Math.floor(t * 8) % 6]
-  if (w.cut === 'caught')
-    return t < 0.25
-      ? [9, Math.floor(t * 12)]
-      : [10, Math.min(5, Math.floor((t - 0.25) * 8))]
-  if (w.line >= 0 || w.note) return [8, 2]
-  if (!p.ground && p.air < 1 / 12 && p.vy < 0)
-    return [3, Math.floor(p.air * 24)]
-  if (p.land > 0) return [6, Math.min(2, Math.floor((0.15 - p.land) * 20))]
-  const row = !p.ground
-    ? p.vy < 0
-      ? 4
-      : 5
-    : p.crouch
-      ? w.ai.hidden
-        ? 12
-        : 7
-      : abs(p.vx) > 120
-        ? 2
-        : abs(p.vx) > 3
-          ? 1
-          : 0
-  const [frames, hz] = clips[row]
-  return [row, row === 7 ? 1 : Math.floor(w.time * hz) % frames]
-}
-
 export function renderer(canvas) {
   const c = canvas.getContext('2d', { alpha: false })
   function rect(x, y, a, b, col) {
@@ -426,7 +380,6 @@ export function renderer(canvas) {
       }
       c.translate(cam, 0)
     }
-    const [row, col] = pose(w)
     const actorX =
       w.line >= 0 && [1, 3, 8].includes(s)
         ? Math.min(p.x, { 1: 819, 3: 315, 8: 1850 }[s])
@@ -439,9 +392,7 @@ export function renderer(canvas) {
     const swimX = cut === 'river' ? clamp((u - 5) / 2, 0, 1) * (2490 - p.x) : 0
     c.save()
     c.translate(round(actorX - cam + swimX), round(p.y + dive))
-    c.scale(p.face, 1)
-    if (ash) c.filter = 'saturate(.58)'
-    cel('flock', -24, -48, 48, 48, col, row)
+    drawActor(c,images,{...p,x:0,y:0},s===2?'jar':s===5?'bucket':null)
     c.restore()
     const stone = cover.find((x) => abs(x - p.x) < 29)
     if (ai.hidden && p.crouch && stone !== undefined) parts(stone - cam, 0)
@@ -487,29 +438,6 @@ export function renderer(canvas) {
     if (cut === 'crush' && u < 2) {
       const y = round(Math.min(0, (u - 1.5) * 260))
       c.drawImage(images.giant, 29, 184, 52, 72, 156, y - 83, 280, 375)
-    }
-    if (s === 2 || s === 5) {
-      // What Flock carries is derived from the current errand.
-      const x = round(p.x - cam) + p.face * 12,
-        y = round(p.y) - 16
-      if (s === 2) {
-        rect(x - 1, y - 4, 3, 3, '#663324')
-        rect(x - 3, y - 1, 7, 9, '#52332a')
-        rect(x - 2, y, 5, 6, '#91cd9f')
-        rect(x - 1, y, 1, 4, '#fffbd0')
-      } else {
-        path(
-          [
-            [x - 4, y + 4],
-            [x, y],
-            [x + 5, y + 4],
-          ],
-          '#42352c',
-          2,
-        )
-        rect(x - 5, y + 4, 11, 9, '#834730')
-        for (const v of [4, 10]) rect(x - 5, y + v, 11, 2, '#d2a564')
-      }
     }
     if (hit >= 0 && hit < 1) {
       for (let i = 0; i < 62; i++)
