@@ -67,7 +67,7 @@ export function architecture(ctx){
    const river=ash?2272:1552,bank=ash?2464:2000
    for(let x=Math.floor(cam/8)*8;x<cam+648;x+=8){
      if(x>=river&&x<bank){
-       if(s<10&&!(w.cut==='river'&&w.elapsed>2)){
+       if(s<10&&!(w.cut==='river'&&w.elapsed>6)){
          if(x%48===0){
            rect(x,266,7,68,'#69342a');rect(x,265,8,3,'#cc8142')
            path([[x,318],[x+27,290]],'#48222b',6)

@@ -1,3 +1,4 @@
+import {caption} from './story.js'
 import {
   World,
   actions,
@@ -479,42 +480,18 @@ function status() {
       '[ ' +
       key('use') +
       ' ]   ' +
-      (w.near ? tr('Действие', 'Interact') : tr('Осмотреть', 'Inspect'))
+      (w.near ? tr(['Позвать голубя','Попросить капли','Войти','Передать лекарство','Выйти','Набрать воды','Позвать семью','К воротам','Поднять балку','К лодке','Позвать девочку'][s],['Call pigeon','Ask for medicine','Enter','Give medicine','Leave','Fetch water','Call out','To the gates','Lift the beam','To the boat','Call the girl'][s]) : tr('Осмотреть', 'Inspect'))
   if (cut || s === 11) {
     goal = prompt = ''
-    if (cut === 'arrival')
-      sub =
-        u < 3
-          ? tr('Куда делось солнце?..', 'Where did the sun go?')
-          : tr('Дирижабли Ордграда.', 'The airships of Ordgrad.')
-    if (cut === 'crush' && u > 3)
-      sub = tr(
-        'Когда Флок очнулся, мамы и дедушки уже не было в живых.',
-        'When Flock woke, Mother and Grandfather were gone.',
-      )
-    if (cut === 'mages')
-      sub =
-        u < 3
-          ? tr(
-              'Чародеи грекс подняли корни под ногами гиганта.',
-              'The Grex mages raised roots beneath the giant.',
-            )
-          : tr(
-              'Корни лопнули. Никто из магов не уцелел.',
-              'The roots snapped. None of the mages survived.',
-            )
-    if (cut === 'river' && u > 5.7)
-      sub = tr('Флок всплыл один.', 'Flock surfaced alone.')
-    if (cut === 'end' && u < 3)
-      sub = tr('Флок зовёт девочку по имени.', 'Flock calls the girl by name.')
-    if ((cut === 'end' && u >= 8) || s === 11)
+    sub=caption(w,prefs.lang)
+    if ((cut === 'end' && u >= 17) || s === 11)
       sub = tr('КНИГА I   ·   ВОЛК', 'BOOK I   ·   WOLF')
     if (w.finished)
       prompt = tr('В главное меню', 'Main menu') + '   [' + key('use') + ']'
   }
-  hud.classList.toggle('title', s === 11 || (cut === 'end' && u >= 8))
+  hud.classList.toggle('title', s === 11 || (cut === 'end' && u >= 17))
   const voice=w.people.voice, bubble=$('#voice')
-  text(bubble,voice&&!sub?voice.phrase[prefs.lang]:'')
+  text(bubble,voice&&!sub&&!cut?voice.phrase[prefs.lang]:'')
   if(voice){
     bubble.style.left=Math.max(19,Math.min(81,(voice.a.x-w.cam)/6.4))+'%'
     bubble.style.bottom=(360-voice.a.y+voice.a.height+15)/3.6+'%'

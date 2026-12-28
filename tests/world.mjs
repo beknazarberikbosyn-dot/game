@@ -76,8 +76,11 @@ test('ordered interactions, cutscenes, completion and validated checkpoints', ()
   assert.equal(w.stage, 0)
   for (let i = 0; i < 11; i++) {
     w.p.x = stages[i][1]
-    for (let j = 0; j < 6 && w.stage === i && !w.cut; j++) w.interact()
-    for (let j = 0; j < 1500 && w.cut; j++) w.update(tick, {}, {})
+    for(let action=0;action<15&&w.stage===i;action++){
+      w.interact()
+      for(let j=0;j<3600&&w.cut;j++)w.update(tick,{},{})
+      assert.equal(w.cut,'')
+    }
     assert.equal(w.stage, i + 1)
   }
   assert.ok(w.finished && saves.every(valid))

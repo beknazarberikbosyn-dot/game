@@ -42,9 +42,9 @@ with sync_playwright() as api:
  }""")
  for name,params in {
     'field':[0,120,'',1.5],'square':[1,695,'',3],'home':[3,300,'',3],
-    'landing':[5,1634,'arrival',7],'attack':[6,1280,'crush',1],
-    'ruin':[7,310,'',2],'spell':[7,1530,'mages',2.5],
-    'father':[8,1860,'',1],'shore':[9,2370,'river',3],'last':[10,2610,'end',5]}.items():
+    'landing':[5,1634,'arrival',7],'attack':[6,1280,'crush',5.8],
+    'ruin':[7,310,'',2],'spell':[7,1530,'mages',6],
+    'father':[8,1860,'',1],'shore':[9,2370,'river',7],'wake':[6,1280,'crush',16],'last':[10,2610,'end',5]}.items():
     page.evaluate('args=>scene(...args)',params)
     if os.getenv('SHOTS'):page.screenshot(path='/tmp/'+name+'.png')
  assert not errors,errors

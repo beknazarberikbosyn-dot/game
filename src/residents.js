@@ -129,7 +129,7 @@ function local(w,a,i,dt){
 function overhear(w){
  const p=w.people,prev=p.voice
  p.voice=null
- if(w.room||w.line>=0||w.note||w.cut&&w.cut!=='arrival')return
+ if(w.inside||w.line>=0||w.note||w.cut&&w.cut!=='arrival')return
  let distance=158
  const offer=(a,phrase)=>{
    const d=Math.abs(a.x-w.p.x)
@@ -163,7 +163,7 @@ export function residents(w,dt){
    dog.face=w.invasion>1||dog.vx>0?1:-1;dog.y=street(dog.x);dog.anim=t*17
  }
  if(s>=7){
-   if(w.p.x>1030||s>7)w.cityTime=(w.cityTime||0)+dt
+   if(w.p.x>1030||s>7||w.cityTime)w.cityTime=(w.cityTime||0)+dt
    for(const [i,a] of city.entries()){
      a.vx=0
      const defend=a.role==='defend'
@@ -187,21 +187,24 @@ export function residents(w,dt){
  for(const a of s<7?villagers:city){
    if(!a.active)continue
    if(a===voice&&a.route==='daily'&&!a.vx&&a.job!=='cast')a.action='talk'
+   if(a.id==='local5'&&w.stage===1&&w.line>=0){
+     a.action=w.line===1?'listen':'talk';a.mood=w.line===2?'smile':'worry';a.face=-1
+   }
    animate(a,a.action,a.mood,dt)
  }
  for(const [name,a] of Object.entries(cast)){
    let state='idle',mood='neutral'
-   a.face=-1
+   if(name!=='mother'&&name!=='apothecary')a.face=-1
    if(name==='mother'){
      state=w.line>=0?'talk':'work';mood='smile'
    }else if(name==='grandfather'){
      a.y=230;a.face=1;state='down';mood='pain'
    }else if(name==='apothecary'){
-     a.face=1;state='sit';mood='pain'
+     state='sit';mood='pain'
    }else if(name==='daughter'){
      if(s===8){state='cry';mood='cry'}
      if(s===9){
-       a.x=w.girl;a.vx=w.p.vx;state=Math.abs(a.vx)>2?'run':'fear';mood='fear'
+       a.face=1;a.x=w.girl;a.vx=w.p.vx;state=Math.abs(a.vx)>2?'run':'fear';mood='fear'
      }
    }else{state='hide';mood='worry'}
    const cue=w.castCues?.[name]

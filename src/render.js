@@ -1,3 +1,5 @@
+import {ease} from './machines.js'
+import {markers} from './story.js'
 import {atmosphere} from './weather.js'
 import {crowds} from './residents.js'
 import {architecture} from './settlement.js'
@@ -87,24 +89,17 @@ export function renderer(canvas) {
   const town=architecture({c,images,rect,sprite,cel,path,glow,flames,parts})
   return function draw(w) {
     const { p, stage: s, cut, time: t, elapsed: u, ai } = w
-    const ash = s >= 7 || (cut === 'crush' && u >= 1.5)
+    const ash = s >= 7 || (cut === 'crush' && u >= w.impactTime)
     const gloom = ash
       ? 1
       : s === 6
         ? 1
         : cut === 'arrival'
-          ? Math.min(1, u / 5)
+          ? Math.min(1, u / 6)
           : 0
     const cam = round(w.cam),
       frame = Math.floor(t * 10) % 4
-    const hit =
-      cut === 'crush'
-        ? u - 1.5
-        : cut === 'mages'
-          ? u - 3
-          : cut === 'arrival'
-            ? u - 5
-            : -1
+    const hit=markers[cut]?u-markers[cut]:-1
     const shake =
       hit >= 0 &&
       hit < 0.48 &&
@@ -128,13 +123,24 @@ export function renderer(canvas) {
       c.restore()
       return
     }
-    if (w.room) {
+    if (w.inside) {
       sprite('room', 0, 0);sprite('hearth',0,0);flames(75,271,t)
       glow(130, 169, 136, '#ffe78562')
       glow(275, 230, 100, '#ffaf4155')
       story('grandfather')
       c.drawImage(images.room,438,225,60,15,438,225,60,15)
       story('mother')
+      if(s===6){
+        rect(0,0,640,360,u<7?'#53151b77':'#241427ae')
+        if(u>=7){
+          sprite('ruin',40,144);sprite('ruin',380,144)
+          path([[205,48],[450,287]],'#211928',16)
+          path([[205,48],[450,287]],'#582c30',9)
+          path([[440,147],[597,288]],'#45242b',19)
+          for(let i=0;i<42;i++)rect(58+i*12,268+sin(i)*12,5+i%13,7,'#381d27')
+          glow(440,200,120,'#ff674557')
+        }
+      }
     } else {
       sprite('sky', 0, 0)
       fx.air(w,ash,gloom)
@@ -165,16 +171,16 @@ export function renderer(canvas) {
       town.houses(w,ash)
       if(ash)for(const x of cover)parts(x,0)
       if (gloom) rect(cam, 94, 640, 194, 'rgba(49,22,43,' + gloom * 0.28 + ')')
-      if (s === 7 || cut === 'mages') {
+      if (s>=7&&s<10) {
         for(const g of w.fleet.guards){
-         if(abs(g.x-cam-320)<600)iron(g,cut!=='mages',ai.eye===g.post&&ai.state==='alarm')
+         if(abs(g.x-cam-320)<600)iron(g,s===7&&cut!=='mages',ai.eye===g.post&&ai.state==='alarm')
         }
-        if(cut==='mages'&&u<3){
+        if(cut==='mages'&&u>2.7&&u<w.breakTime){
           for (let j = 0; j < 3; j++) {
-            const x = 1580 + j * 35
+            const x=1570+j*42
 
             let pts = []
-            for (let i = 0; i < Math.min(49, u * 21); i++) {
+            for (let i = 0; i < Math.min(49,(u-2.7)*20); i++) {
               const px = x - i * 4 + sin(i * 0.45 + j) * 10,
                 py = 288 - i * 3
               pts.push([px, py])
@@ -198,11 +204,18 @@ export function renderer(canvas) {
       town.ground(w,ash)
       fx.shadows(w)
       crowds({c,images,rect,path,glow},w,ash)
-      if (s === 0)
-        cel('bird', 207 + sin(t) * 5, 225 + sin(t * 3) * 5, 32, 24, frame)
+      if(s===0){
+        const a=cut==='letter'?ease(u/3.5):w.line>=0?1:0
+        const x=284+sin(t)*8
+        const bx=x+(p.x+30-x)*a,by=148+sin(t*3)*4+(270-148)*a
+        c.save();c.translate(round(bx),round(by));c.scale(-.56-a*.36,.56+a*.36)
+        cel('bird',-16,-10,32,24,a===1?1:frame)
+        if(w.line<0&&u<3.6){rect(5,3,11,7,'#fff1c1');rect(9,5,3,3,'#a03632')}
+        c.restore()
+      }
 
       if(s===7)story('child')
-      if (s === 8) {
+      if (s === 8||s===9) {
         story('apothecary')
         path(
           [
@@ -212,31 +225,21 @@ export function renderer(canvas) {
           '#41262b',
           11,
         )
-        story('daughter')
+        if(s===8)story('daughter')
       }
       if (s === 9) {
-        sprite('boat', 2420 + (cut ? u * 88 : 0), 260 + sin(t * 2) * 2)
-        if (!cut || u < 3) story('daughter')
+        sprite('boat', 2420+(cut?u*49:0), 260 + sin(t * 2) * 2)
+        if (!cut || u < 8) story('daughter')
       }
       c.translate(cam, 0)
     }
-    const actorX =
-      w.line >= 0 && [1, 3, 8].includes(s)
-        ? Math.min(p.x, { 1: 819, 3: 315, 8: 1850 }[s])
-        : p.x
-    const dive =
-      cut === 'river'
-        ? clamp(Math.min(u - 2, 6 - u), 0, 1) * 45 +
-          clamp((u - 2) * 3, 0, 1) * 19
-        : 0
-    const swimX = cut === 'river' ? clamp((u - 5) / 2, 0, 1) * (2490 - p.x) : 0
     c.save()
-    c.translate(round(actorX - cam + swimX), round(p.y + dive))
-    drawActor(c,images,{...p,x:0,y:0},s===2?'jar':s===5?'bucket':null)
+    c.translate(round(w.actorX-(w.inside?0:cam)),round(w.actorY))
+    drawActor(c,images,{...p,x:0,y:0},w.item)
     c.restore()
     const stone = cover.find((x) => abs(x - p.x) < 29)
     if (ai.hidden && p.crouch && stone !== undefined) parts(stone - cam, 0)
-    if (!w.room) {
+    if (!w.inside) {
       const start = (ash ? 2272 : 1552) - cam
       const width = ash ? 192 : 400
       if (start < 640 && start + width > 0) {
@@ -244,7 +247,7 @@ export function renderer(canvas) {
       }
     }
     if (cut === 'river') {
-      if (u > 2 && u < 5.8) {
+      if (u > 6 && u < 11.8) {
         for (let i = 0; i < 12; i++)
           rect(
             p.x - cam + sin(t * 5 + i) * 11,
@@ -256,7 +259,7 @@ export function renderer(canvas) {
       }
       c.save();c.translate(-cam,0);iron(w.fleet.ford,true);c.restore()
     }
-    if(cut==='crush'&&u<2){
+    if(cut==='crush'&&!w.inside){
      c.save();c.translate(-cam,0);iron(w.fleet.crusher);c.restore()
     }
     fx.light(w,ash,gloom)
@@ -265,8 +268,8 @@ export function renderer(canvas) {
     c.restore()
     const fade = Math.max(
       w.fade / 0.36,
-      cut === 'crush' && u > 1.65 ? Math.min(1, (u - 1.65) * 3, 6 - u) : 0,
-      cut === 'end' ? (u - 6) / 2 : 0,
+      cut==='crush'?Math.max(Math.min(1,(u-6.1)*3,(11-u)*.48),ease((u-27))):0,
+      cut === 'end' ? (u - 14) / 3 : 0,
       cut === 'caught' ? u : 0,
     )
     if (fade > 0) rect(0, 0, 640, 360, 'rgba(8,6,14,' + clamp(fade, 0, 1) + ')')

@@ -1,3 +1,5 @@
+import {script,durations,events,performanceCues,markers} from './story.js'
+export {script,durations}
 import {weather,weatherStep,damage,shock,splash} from './weather.js'
 import {population,residents} from './residents.js'
 import {street,settlement} from './settlement.js'
@@ -229,77 +231,13 @@ export function scan(ai, p, time, dt, guards) {
   return false
 }
 
-export const script = {
-  0: [
-    [
-      'Мама • Флок, дедушка заболел. Забери у аптекаря лекарство и принеси домой.',
-      'Mother • Flock, Grandfather is ill. Please get his medicine from the apothecary and bring it home.',
-    ],
-  ],
-  1: [
-    [
-      'Аптекарь • Вот капли для твоего дедушки. Держи крепче!',
-      'Apothecary • Here are the drops for your grandfather. Hold them tight!',
-    ],
-  ],
-  3: [
-    [
-      'Мама • Спасибо, Флок. Он только что уснул.',
-      'Mother • Thank you, Flock. He just fell asleep.',
-    ],
-    [
-      'Мама • Наберёшь свежей воды из реки?',
-      'Mother • Will you bring some fresh water from the river?',
-    ],
-  ],
-  6: [
-    [
-      'Флок • Мама! Дедушка! Дайте руки, я вас выведу!',
-      'Flock • Mother! Grandfather! Take my hands, I’ll get you out!',
-    ],
-  ],
-  8: [
-    [
-      'Флок • Я сдвину эту балку. Помогите мне!',
-      'Flock • I’ll move this beam. Help me!',
-    ],
-    [
-      'Аптекарь • Оставь, Флок. Мне уже не выбраться.',
-      'Apothecary • Leave it, Flock. I won’t make it out.',
-    ],
-    [
-      'Девочка • Папа, я останусь с тобой!',
-      'Girl • Papa, I’m staying with you!',
-    ],
-    [
-      'Аптекарь • Флок, уведи мою дочь к лодкам. Прошу тебя.',
-      'Apothecary • Flock, take my daughter to the boats. Please.',
-    ],
-  ],
-  9: [
-    [
-      'Флок • Они отчалили… Он идёт сюда!',
-      'Flock • They’ve left… It’s coming this way!',
-    ],
-  ],
-  10: [
-    ['Флок • Ты где? Слышишь меня?', 'Flock • Where are you? Can you hear me?'],
-  ],
-}
-export const durations = {
-  arrival: 8,
-  crush: 6,
-  mages: 5,
-  river: 7,
-  end: 11,
-  caught: 1.2,
-}
 export class World {
   constructor(stage, emit) {
     this.emit = emit
     this.time = 0
     this.town=settlement(stage)
     this.people=population()
+    if(stage>=8)for(const a of this.people.city)a.active=false
     this.fleet=fleet()
     this.fx=weather()
     this.invasion=stage===6?8:0
@@ -331,10 +269,11 @@ export class World {
     this.girl = this.p.x - 40
     this.note = null
     this.finished = stage === 11
+    this.direction=null;this.inside=this.room;this.actorX=this.p.x;this.actorY=this.p.y
   }
-  get breakTime(){return 3}
-  get impactTime(){return 1.5}
-  get struggle(){return Math.pow(Math.sin(this.elapsed*1.8),2)*.6}
+  get breakTime(){return markers.mages}
+  get impactTime(){return markers.crush}
+  get struggle(){return this.elapsed>5&&this.elapsed<10?Math.sin((this.elapsed-5)*Math.PI/5)*(.46+.15*Math.sin(this.elapsed*5)):0}
   strike(x,y,k){shock(this,x,y,k);this.emit('tread',{x,y,k})}
   get near() {
     return this.p.ground && Math.abs(this.p.x - stages[this.stage][1]) <= 44
@@ -367,8 +306,9 @@ export class World {
       this.cam = cam
       this.fade = 0
       if (next === 6) this.p.face = -1
-      this.girl = next === 9 ? old.x - 40 : girl
+      this.girl = next === 9 ? this.people.cast.daughter.x : girl
     }
+    if(next===3)this.cinematic('welcome')
     this.emit('save', snapshot(next))
   }
   cinematic(id) {
@@ -378,6 +318,8 @@ export class World {
     this.emit(id)
   }
   interact() {
+    if(this.cut)return
+    if(this.stage===0&&this.near&&this.line<0){this.cinematic('letter');return}
     if (this.note) {
       this.note = null
       return
@@ -395,7 +337,7 @@ export class World {
     this.p.face = this.stage === 6 ? -1 : 1
     if (script[this.stage]?.[++this.line]) return
     this.line = -1
-    const id = { 5: 'arrival', 6: 'crush', 7: 'mages', 9: 'river', 10: 'end' }[
+    const id = { 5: 'arrival', 6: 'crush', 7: 'mages',8:'farewell', 9: 'river', 10: 'end' }[
       this.stage
     ]
     if (id) this.cinematic(id)
@@ -406,6 +348,7 @@ export class World {
     this.simulate(dt,held,pressed)
     weatherStep(this,dt)
     machines(this,dt)
+    performanceCues(this)
     residents(this,dt)
     if(this.stage>=7 || this.cut==='crush'&&this.elapsed>=this.impactTime){
       for(const a of this.town.buildings)a.damage=Math.max(a.damage,a.x===1280?2:1)
@@ -418,13 +361,11 @@ export class World {
     if (this.cut) {
       const last = this.elapsed
       this.elapsed += dt
-      const at = { crush: 1.5, mages: 3, arrival: 5, river: 2 }[this.cut]
-      if(this.cut==='crush'&&last<at&&this.elapsed>=at)damage(this,1280,2)
-      if(this.cut==='river'&&last<at&&this.elapsed>=at)splash(this,this.p.x)
-      if (last < at && this.elapsed >= at)
-        this.emit(this.cut === 'river' ? 'water' : 'impact')
+      events(this,last,dt)
       if (this.elapsed >= durations[this.cut]) {
-        if (this.cut === 'caught') this.start(7)
+        if(this.cut==='letter'){this.cut='';this.line=0;this.p.face=1}
+        else if(this.cut==='welcome'){this.cut='';this.p.vx=0}
+        else if (this.cut === 'caught') this.start(7)
         else if (this.cut === 'end') {
           this.advance()
           this.finished = true

@@ -152,7 +152,7 @@ export function atmosphere({c,images,rect,path,sprite,glow}){
  function light(w,ash,gloom){
    const {time:t,cam,fx}=w
    c.save()
-   if(!w.room){
+   if(!w.inside){
      c.translate(-cam,0)
      c.globalCompositeOperation='multiply'
      if(gloom){
@@ -214,7 +214,7 @@ export function atmosphere({c,images,rect,path,sprite,glow}){
        }
      }
      c.globalAlpha=1
-   }else{
+   }else if(w.room){
      c.globalCompositeOperation='screen'
      glow(270,223,88,'#ffad477a');glow(77,240,128+round(6*sin(t*9)),'#ff78456d')
    }

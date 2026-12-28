@@ -35,3 +35,14 @@ test('house cracks then collapses, fragments rebound and return to the bounded p
  }
  assert.ok(w.fx.particles.every(a=>!a.active))
 })
+test('the aftermath returns to the broken room before grief and the city',()=>{
+ const w=new World(6,()=>{})
+ w.cinematic('crush')
+ const poses=[]
+ for(let i=0;i<27*120;i++){
+   w.update(tick,{},{})
+   if(w.elapsed>9)assert.ok(w.inside)
+   if(i%120===0)poses.push(w.p.state)
+ }
+ assert.deepEqual([...new Set(poses.slice(9))],['down','hurt','look','walk','interact','grieve','cry'])
+})
