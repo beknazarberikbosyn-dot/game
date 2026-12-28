@@ -102,7 +102,7 @@ export class Audio {
       foot:[460,180,.15,.07,'noise'],chip:[1320,270,.21,.09,'noise'],
       rumble:[60,31,3,.23,'triangle'],ring:[1873,1710,5.2,.09],
       flock:[1630,2350,.44,.08],servo:[247,104,.45,.12,'triangle'],
-      bark:[490,180,.16,.083,'triangle'],
+      bark:[490,180,.16,.083,'triangle'],whistle:[1120,1760,.4,.08],
       letter:[840,390,.51,.2,'noise'],farewell:[215,211,2,.08],
       step: [350, 110, 0.12, 0.17, 'noise'],
       land: [180, 60, 0.23, 0.4, 'noise'],

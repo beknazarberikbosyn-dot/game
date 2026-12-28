@@ -283,7 +283,8 @@ export class World {
     this.elapsed = 0
     this.fade = 0.36
     this.girl = this.p.x - 40
-    this.note = null
+    this.note = this.activity = null
+    if(stage===9)this.people.cast.daughter.x=this.girl
     this.finished = stage === 11
     this.direction=null;this.inside=this.room;this.actorX=this.p.x;this.actorY=this.p.y
   }
@@ -296,6 +297,10 @@ export class World {
   }
   get extra() {
     if (!this.p.ground) return null
+    if(this.stage<2&&!this.people.dog.called&&Math.abs(this.p.x-this.people.dog.x)<56)
+      return ['Флок • Сюда, дружок! Отдай ей ленту.', 'Flock • Over here! Give her back the ribbon.', 'whistle','Свистнуть','Whistle']
+    if(this.stage<3&&!this.town.sprout&&Math.abs(this.p.x-1130)<40)
+      return ['Чародей • Приложи ладонь к коре. Слышишь, как под ней бежит вода?', 'Mage • Put your palm against the bark. Can you hear the water running beneath it?', 'branch','Коснуться ветки','Touch the branch']
     if (this.room && Math.abs(this.p.x - 425) < 33)
       return ['Дедушка тихо дышит.', 'Grandfather breathes softly.']
     if (this.stage < 3 && Math.abs(this.p.x - 645) < 33)
@@ -303,10 +308,10 @@ export class World {
         'На колодце вырезана развилка, как на моём воротнике.',
         'The well bears the same forked branch as my collar.',
       ]
-    if (this.stage === 7 && Math.abs(this.p.x - 860) < 35)
+    if (this.stage === 7 && !this.people.cast.child.rescued && Math.abs(this.p.x - 860) < 35)
       return [
         'Флок • Выходите за мной, пока он отвернулся!',
-        'Flock • Follow me while it looks away!',
+        'Flock • Follow me while it looks away!', 'rescue', 'Позвать ребёнка','Call the child',
       ]
   }
   advance() {
@@ -337,16 +342,26 @@ export class World {
   }
   interact() {
     if(this.cut)return
-    if(this.stage===0&&this.near&&this.line<0){this.cinematic('letter');return}
     if (this.note) {
-      this.note = null
+      this.note = this.activity = null
       return
     }
+    if(this.stage===0&&this.near&&this.line<0){this.cinematic('letter');return}
     if (this.line < 0 && !this.near) {
       this.note = this.extra
       if (this.note) {
         this.p.vx = 0
-        this.emit('use')
+        this.activity=this.note[2]
+        if(this.activity==='whistle'){
+          this.people.dog.called=true
+          this.emit('whistle')
+        }else if(this.activity==='branch'){
+          this.p.face=this.p.x<1130?1:-1
+          this.town.sprout={time:this.time}
+          this.emit('roots')
+        }else if(this.activity==='rescue'){
+          this.people.cast.child.rescued=true
+        }else this.emit('use')
       }
       return
     }

@@ -16,7 +16,7 @@ export const script={
  3:[
  line('mother','wave','smile','Слышишь? Я же говорила, по этим шагам его за версту узнаешь.','Hear that? I told you I’d know those footsteps a mile away.'),
  line('flock','interact','neutral','Вот, мам. Осторожно, пробка плохо держится.','Here, Mum. Careful, the cork is loose.'),
- line('grandfather','talk','smile','Если это опять для мяты, она уже выросла.','If it’s for the mint again, it’s big enough already.'),
+ line('grandfather','bedTalk','smile','Если это опять для мяты, она уже выросла.','If it’s for the mint again, it’s big enough already.'),
  line('flock','talk','smile','А тут мёд. Мята мёд не любит.','There’s honey in it. Mint doesn’t like honey.'),
  line('mother','point','smile','Вон ведёрко у двери. Принесёшь воды с реки? Я пока поставлю чайник.','The pail’s by the door. Bring some water from the river? I’ll put the kettle on.'),
  line('flock','listen','smile','Только оставьте мне ложку мёда.','Just save me a spoonful of honey.')],
@@ -85,6 +85,9 @@ export function performanceCues(w){
  const cast=w.people.cast
  const current=script[s]?.[n]
  w.direction=null;w.castCues={}
+ w.speaker=current?.[2]
+ p.speaking=w.speaker==='flock'
+ if(w.note&&w.activity)w.direction=pair(w.activity==='whistle'?'wave':w.activity==='branch'?'interact':'point',w.activity==='rescue'?'fear':'smile')
  w.inside=w.room||(s===6&&(n>=0||cut==='crush'&&(u<3.4||u>=7)))
  w.actorX=w.inside&&!w.room?294:p.x
  w.actorY=p.y
@@ -100,7 +103,9 @@ export function performanceCues(w){
    w.direction=who==='flock'?pair(gesture,mood):pair('listen',s>=6?'worry':s===0?'worry':'neutral')
    if(s===0)w.item='letter'
    if(s===3&&n<=1)w.item='jar'
-   if(s===3&&n===2)w.castCues.mother=pair('talk','smile')
+   if(s===3&&n===1)w.castCues.mother=pair('interact','smile')
+   if(s===3&&n===2)w.castCues.mother=pair('listen','smile')
+   if(s===6&&n>0)w.castCues.grandfather=pair('bedTalk','pain')
    if(s===6)w.actorX=294+n*20
    if(s===8){
      w.actorX=1856+(n===1?17:0)
@@ -130,6 +135,7 @@ export function performanceCues(w){
    w.castCues.mother=pair('interact','worry')
    mother.face=1;mother.x=364+32*ease(u/3)
    p.face=1; if(u<3.4){
+     w.castCues.grandfather=pair('bedTalk','worry')
      w.actorX=332+38*ease(u/3)
      w.direction=pair('interact','fear')
    }else if(u<7)w.direction=pair('fear','fear')
@@ -152,7 +158,8 @@ export function performanceCues(w){
    w.direction=pair('interact','sad')
    w.castCues.daughter=pair(u<2?'cry':'walk','cry')
    daughter.vx=u>2?-23:0
-   w.castCues.apothecary=pair('sit','pain')
+   father.face=1
+   w.castCues.apothecary=pair(u<2?'interact':'sit','pain')
  }
  if(cut==='river'){
    p.face=u<4?-1:1

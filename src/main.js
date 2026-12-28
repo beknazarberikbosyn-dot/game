@@ -480,7 +480,7 @@ function status() {
       '[ ' +
       key('use') +
       ' ]   ' +
-      (w.near ? tr(['Позвать голубя','Попросить капли','Войти','Передать лекарство','Выйти','Набрать воды','Позвать семью','К воротам','Поднять балку','К лодке','Позвать девочку'][s],['Call pigeon','Ask for medicine','Enter','Give medicine','Leave','Fetch water','Call out','To the gates','Lift the beam','To the boat','Call the girl'][s]) : tr('Осмотреть', 'Inspect'))
+      (w.near ? tr(['Позвать голубя','Попросить капли','Войти','Передать лекарство','Выйти','Набрать воды','Позвать семью','К воротам','Поднять балку','К лодке','Позвать девочку'][s],['Call pigeon','Ask for medicine','Enter','Give medicine','Leave','Fetch water','Call out','To the gates','Lift the beam','To the boat','Call the girl'][s]) : w.extra?.[3+prefs.lang]??tr('Осмотреть', 'Inspect'))
   if (cut || s === 11) {
     goal = prompt = ''
     sub=caption(w,prefs.lang)

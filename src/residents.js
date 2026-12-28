@@ -1,6 +1,6 @@
 import {actor,animate,entity,drawActor} from './animation.js'
 import {street} from './settlement.js'
-import {ease} from './machines.js'
+
 const {cos,sin}=Math
 
 // home, errand, task, shelter, first action and response. Nearby pairs share a clock.
@@ -71,7 +71,7 @@ export function population(){
  }))
  const cast={}
  for(const [kind,x] of [['mother',358],['grandfather',470],['daughter',1944],['apothecary',1908],['child',860]])cast[kind]=actor('story'+kind,kind,x,288)
- return {villagers,city,cast,dog:entity('dog',176,288,30,18,'ground'),dropped:[],voice:null}
+ return {villagers,city,cast,roles:Object.entries(cast),dog:entity('dog',176,288,30,18,'ground'),dropped:[],voice:null}
 }
 function walk(a,x,speed,dt){
  const delta=x-a.x
@@ -149,7 +149,7 @@ function overhear(w){
    for(const [i,j,lines] of chats){
      const beat=Math.floor((w.time+i)/3.6)%4
      const a=p.villagers[beat%2?j:i]
-     offer(a,lines[beat])
+     offer(a,i===0&&p.dog.returned&&beat===0?['Нашёл! Спасибо, Флок!','You found it! Thanks, Flock!']:lines[beat])
    }
  }
  if(p.voice&&p.voice.phrase!==prev?.phrase&&prev?.a!==p.voice.a)w.emit('murmur',{x:p.voice.a.x})
@@ -159,12 +159,20 @@ export function residents(w,dt){
  for(const b of w.town.buildings)b.door=Math.max(0,b.door-2*dt)
  if(s<7){
    for(let i=0;i<villagers.length;i++)local(w,villagers[i],i,dt)
-   dog.vx=42*cos(t*1.2);dog.x=180+35*sin(t*1.2)+Math.max(0,w.invasion-1)*115
-   dog.face=w.invasion>1||dog.vx>0?1:-1;dog.y=street(dog.x);dog.anim=t*17
+   const target=w.invasion>1?1710:dog.called?villagers[0].x-21:180+35*sin(t*1.2)
+   walk(dog,target,w.invasion>1?135:104,dt)
+   dog.y=street(dog.x)
+   dog.anim+=dt*(dog.vx?17:3)
+   if(dog.called&&!dog.returned&&!dog.vx){
+     dog.returned=true
+     villagers[0].greet=1.5
+     w.emit('bark',dog)
+   }
  }
  if(s>=7){
    if(w.p.x>1030||s>7||w.cityTime)w.cityTime=(w.cityTime||0)+dt
    for(const [i,a] of city.entries()){
+     if(!a.active)continue
      a.vx=0
      const defend=a.role==='defend'
      if(!w.cityTime){a.action='look';continue}
@@ -190,9 +198,19 @@ export function residents(w,dt){
    if(a.id==='local5'&&w.stage===1&&w.line>=0){
      a.action=w.line===1?'listen':'talk';a.mood=w.line===2?'smile':'worry';a.face=-1
    }
-   animate(a,a.action,a.mood,dt)
+   // Offscreen routes and contacts run at the physics rate, poses at 15 Hz.
+   a.pending=(a.pending??0)+dt
+   if(a.age>0&&Math.abs(a.x-w.p.x)>500&&a.pending<1/15)continue
+   animate(a,a.action,a.mood,a.pending)
+   a.pending=0
  }
- for(const [name,a] of Object.entries(cast)){
+ for(const [name,a] of w.people.roles){
+   if(name==='mother'||name==='grandfather'){
+     if(!w.inside)continue
+   }else if(name==='child'){
+     if(s!==7||!a.active)continue
+   }else if(s<8||s>9)continue
+   a.speaking=w.speaker===name
    let state='idle',mood='neutral'
    if(name!=='mother'&&name!=='apothecary')a.face=-1
    if(name==='mother'){
@@ -204,9 +222,24 @@ export function residents(w,dt){
    }else if(name==='daughter'){
      if(s===8){state='cry';mood='cry'}
      if(s===9){
-       a.face=1;a.x=w.girl;a.vx=w.p.vx;state=Math.abs(a.vx)>2?'run':'fear';mood='fear'
+       a.vx=(w.girl-a.x)/dt
+       a.x=w.girl
+       a.face=w.line>=0||w.cut?1:a.vx?Math.sign(a.vx):w.p.face
+       state=Math.abs(a.vx)>120?'run':Math.abs(a.vx)>2?'walk':'fear';mood='fear'
      }
-   }else{state='hide';mood='worry'}
+   }else{
+     mood='worry'
+     state='hide'
+     if(a.rescued&&!w.note){
+       if(walk(a,1560,152,dt))state='run'
+       else if(a.x-w.p.x>370)a.active=false
+       for(const [x,y,width] of w.walls){
+         const jump=(a.x-x+38)/(width+76)
+         if(jump>0&&jump<1){a.y=288-54*sin(Math.PI*jump);state=jump<.5?'jump':'fall';break}
+         a.y=288
+       }
+     }
+   }
    const cue=w.castCues?.[name]
    animate(a,cue?.[0]??state,cue?.[1]??mood,dt)
  }
@@ -232,6 +265,7 @@ export function crowds(ctx,w,ash){
    rect(-11,-15,21,9,'#6e3726');rect(-10,-14,19,6,'#da8740')
    rect(5,-21,12,13,'#a65229');rect(4,-23,6,9,'#56262a')
    rect(14,-15,7,5,'#fff1b1');rect(19,-16,3,3,'#291922')
+   if(!dog.returned)path([[17,-13],[22,-8],[22+f*4,-3]],'#cf3340',2)
    rect(12,-18,2,2,'#261a26');rect(5,-10,8,2,'#bd2526')
    c.restore()
  }

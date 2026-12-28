@@ -3,6 +3,9 @@ const limit=(x,low,high)=>Math.max(low,Math.min(high,x))
 export function cameraStep(w,dt){
  const {stage:s,cut,elapsed:u,cam,line}=w
  let x=320,y=180,zoom=1
+ if(w.note&&w.activity){
+   x=w.p.x-cam+12;y=240;zoom=1.58
+ }
  if(line>=0){
    zoom=1.72
    x=w.actorX-(w.inside?0:cam)+18;y=238

@@ -28,6 +28,10 @@ export function animate(a,next,emotion,dt){
  const pulse=sin(t*5)
  if(moving){lift=abs(cos(a.phase))*(run?3:1.5);lean=run?4:1}
  switch(next){
+ case 'idle':{
+   const shift=Math.max(0,sin(a.age*1.4)-.4)
+   raise=shift*8;turn=sin(a.age*.87);lean=shift*2;break
+ }
  case 'look':head=-2;turn=sin(t*3)*2;break
  case 'takeoff':lift=3;lean=3;raise=6;break
  case 'jump':knee=7;step=6;raise=10;lean=3;break
@@ -45,6 +49,7 @@ export function animate(a,next,emotion,dt){
  case 'swim':squat=8;lean=7;step=sin(t*8)*6;reach=8+6*pulse;raise=6+5*cos(t*5);break
  case 'exhausted':lean=5;head=3;squat=4-breath*2;break
  case 'hurt':lean=-4;head=3;squat=6;raise=8;break
+ case 'bedTalk':back=-1.34+.036*pulse;head=pulse;raise=7+2*pulse;break
  case 'down':back=-PI/2;head=3;break
  case 'sit':squat=9;step=2;raise=3;knee=4;break
  case 'work':lean=5+3*pulse;head=3;squat=4+4*pulse;raise=9-7*pulse;reach=8;break
@@ -97,7 +102,7 @@ export function drawActor(c,img,a,item){
  const arm=(side)=>{
    const dx=neck-3*side,dy=chest+4
    const held=item&&side===1
-   const hand=dx+q.swing*side+(held?11:q.reach)+2
+   const hand=dx-q.swing*side*(held?.18:1)+(held?11:q.reach)+2
    const y=dy+10*h-(held?5:q.raise)-abs(q.swing)*.35
    const arm=[dx,dy,dx+(hand-dx)*.4-2,(y+dy)/2+3,hand,y]
    stroke(ink,7,...arm);stroke(side===1?cloth:'412736',5,...arm)
@@ -142,7 +147,7 @@ export function drawActor(c,img,a,item){
    box(3,eyeY,4,5,'f3a66b');box(3,eyeY+2,4,1,ink)
  }
  stroke(ink,1,2,eyeY-(alarm?3:1)+(sad?2:0),6,eyeY-(sad?2:e==='angry'?0:alarm?3:1))
- const open=a.state==='talk'&&sin(t*21)>-.3
+ const open=(a.speaking||a.state==='talk'||a.state==='bedTalk')&&sin(t*21)>-.3
  box(5,-3,3,open||alarm?2:1,'592737')
  if(sad)box(4,-2,1,1,ink)
  if(e==='smile')box(4,-4,2,1,ink)

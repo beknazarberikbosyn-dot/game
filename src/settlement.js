@@ -55,6 +55,21 @@ export function architecture(ctx){
      parts(645,1)
      for(const x of [56,120,184,297,749,929,1120,1184,1393,1457])parts(x,2,street(x))
      for(const x of [23,155,290,442,741,933,1071,1160,1380,1480])parts(x+sin(t+x),3,street(x))
+     // A dry branch beside the mage blooms after the optional interaction.
+     const growth=w.town.sprout?ease((t-w.town.sprout.time)/2):0
+     const y=street(1130)
+     path([[1130,y],[1133,y-19],[1128,y-33]],'#563023',5)
+     for(const k of [-1,1]){
+       const ex=1130+k*(9+growth*12),ey=y-27-growth*(21+k*5)
+       path([[1133,y-19],[ex,ey]],growth?'#76b454':'#74402c',3)
+       if(growth){
+         glow(ex,ey,growth*23,'#b3ff82bb')
+         for(let i=0;i<5;i++){
+           const h=round(growth*(i+2))
+           rect(ex+sin(i*4)*h-2,ey+sin(i*3+1)*h-2,h,h,i%2?'#8fd458':'#ffe791')
+         }
+       }
+     }
      for(let x=265;x<350;x+=14){
        const y=street(x)
        path([[x-6,y-20],[x,y-4],[x+5,y-26]],'#619b35',3)
