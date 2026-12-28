@@ -3,7 +3,10 @@ import { script, durations, events, performanceCues, markers } from './story.js'
 export { script, durations }
 import { weather, weatherStep, shock } from './weather.js'
 import { population, residents } from './residents.js'
-import { street, settlement } from './settlement.js'
+import { street, settlement, harbor } from './settlement.js'
+import { throng, throngStep } from './crowd.js'
+import { port, portStep } from './harbor.js'
+import { district, districtStep } from './battle.js'
 import { fleet, machines, posts } from './machines.js'
 import { actor, directPlayer } from './animation.js'
 // Coordinates are measured at the centre of the feet, Y grows downwards.
@@ -75,9 +78,14 @@ export const stages = [
   [1634, 1280, 'Скорее домой!  ←', 'Hurry home!  ←'],
   [96, 1530, 'Доберись до города  →', 'Reach the town  →'],
   [1530, 1870, 'Помоги аптекарю', 'Help the apothecary'],
-  [1870, 2370, 'Уведи девочку к лодке', 'Take the girl to the boat'],
-  [2490, 2610, 'Обыщи берег', 'Search the bank'],
-  [2610, 2610, 'Волк', 'Wolf'],
+  [
+    1870,
+    2370,
+    'Уведи девочку в порт, к пароходу  →',
+    'Take the girl to the steamer  →',
+  ],
+  [3290, 3410, 'Обыщи берег', 'Search the bank'],
+  [3410, 3410, 'Волк', 'Wolf'],
 ]
 export function snapshot(stage) {
   return {
@@ -96,7 +104,8 @@ export function valid(s) {
     s.book === 1 &&
     Number.isInteger(s.stage) &&
     !!stages[s.stage] &&
-    s.x === stages[s.stage][0] &&
+    // Checkpoints move between versions; only the stage decides where to start.
+    Number.isFinite(s.x) &&
     s.y === floor &&
     Array.isArray(s.unlocked) &&
     s.unlocked.length === 1 &&
@@ -241,6 +250,9 @@ export class World {
     if (stage >= 8) for (const a of this.people.city) a.active = false
     this.fleet = fleet()
     this.fx = weather()
+    this.crowd = throng()
+    this.port = port()
+    this.ward = district()
     this.invasion = stage === 6 ? durations.arrival : 0
     if (stage === 6) {
       for (const a of this.people.villagers) {
@@ -267,10 +279,10 @@ export class World {
         ? [24, 1645]
         : stage < 10
           ? [36, 2385]
-          : [2474, 2760]
+          : [3268, 3560]
     this.walls = this.room ? [] : stage < 7 ? walls : debris
     if ([0, 1, 2, 7, 8].includes(stage)) this.bounds[1] = stages[stage][1] + 66
-    this.maxCam = this.room ? 0 : stage < 7 ? 1280 : 2160
+    this.maxCam = this.room ? 0 : stage < 7 ? 1280 : stage < 10 ? 2160 : 2960
     this.p = player(stages[stage][0])
     directPlayer(this, 0)
     if (stage === 6) this.p.face = -1
@@ -361,6 +373,7 @@ export class World {
       cam = this.cam,
       girl = this.girl
     this.start(next)
+    if (prev === 6) this.fade = 1.1
     if (![2, 4, 6, 9].includes(prev)) {
       this.p = old
       old.vx = 0
@@ -415,6 +428,8 @@ export class World {
     this.emit(jar ? 'jar' : this.stage === 5 ? 'bucket' : 'use')
     this.p.vx = 0
     this.p.face = 1
+    // Step through the door in the dark, never in one frame.
+    if (this.stage === 6 && this.line < 0) this.fade = 0.5
     if (script[this.stage]?.[++this.line]) return
     this.line = -1
     const id = {
@@ -435,13 +450,18 @@ export class World {
     machines(this, dt)
     performanceCues(this)
     cameraStep(this, dt)
+    throngStep(this, dt)
+    portStep(this, dt)
+    districtStep(this, dt)
     residents(this, dt)
     if (
+      this.cut === 'escape' ||
       this.stage >= 7 ||
       (this.cut === 'crush' && this.elapsed >= this.impactTime)
     ) {
       for (const a of this.town.buildings)
-        a.damage = Math.max(a.damage, a.x === 1280 ? 2 : 1)
+        if (a.x < harbor.shore)
+          a.damage = Math.max(a.damage, a.x === 1280 ? 2 : 1)
     }
     directPlayer(this, dt)
   }
@@ -460,6 +480,10 @@ export class World {
         } else if (this.cut === 'welcome') {
           this.cut = ''
           this.p.vx = 0
+        } else if (this.cut === 'crush') {
+          this.p.x = 1264
+          this.p.face = 1
+          this.cinematic('escape')
         } else if (this.cut === 'caught') this.start(7)
         else if (this.cut === 'end') {
           this.advance()

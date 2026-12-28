@@ -3,15 +3,20 @@ import { frame as compose } from './camera.js'
 import { markers } from './story.js'
 import { atmosphere } from './weather.js'
 import { crowds } from './residents.js'
-import { architecture } from './settlement.js'
+import { drawThrong } from './crowd.js'
+import { effects } from './effects.js'
+import { spells } from './spells.js'
+import { harborPainter } from './harbor.js'
+import { battlePainter, ritual } from './battle.js'
+import { architecture, harbor } from './settlement.js'
 import { machinePainter, ease } from './machines.js'
 import { drawActor } from './animation.js'
 import { cover, clamp } from './world.js'
 
 const names =
-  'engine freighter street hearth towers leaves earth cloud profiles sky hills woods room ruin props tiles tree bird fire boat'.split(
-    ' ',
-  )
+  'engine freighter street hearth leaves earth cloud profiles sky hills woods room ruin props tiles tree bird landmarks burnt steamer craft skyline skyline-ash quarter quarter-ash'
+    .split(' ')
+    .concat(Object.keys(spells).map((name) => 'fx-' + name))
 const images = {}
 export async function loadArt() {
   await Promise.all(
@@ -72,23 +77,14 @@ function painter(canvas) {
     c.drawImage(lights.get(col), round(x - r), round(y - r), r * 2, r * 2)
   }
   const fx = atmosphere({ c, images, rect, path, sprite, glow })
-  const { iron, ship } = machinePainter(c, images, glow)
+  const magic = effects(c, images)
+  const { iron, ship, heel } = machinePainter(c, images, glow)
   function parts(x, kind, y = 288) {
     cel('props', x - 32, y - 64, 64, 64, kind)
   }
-  function flames(x, y, t) {
-    cel('fire', x - 16, y - 48, 32, 48, Math.floor(t * 9 + x) % 4)
-    glow(x, y - 24, 57, '#ff631480')
-    for (let j = 0; j < 9; j++) {
-      let a = (t * 32 + j * 17) % 118
-      rect(
-        x + sin(x + j + t) * 9 + a * 0.22,
-        y - 31 - a,
-        2,
-        2,
-        j % 3 ? '#fd962c' : '#ffeb88',
-      )
-    }
+  function flames(x, y, t, scale = 1) {
+    glow(x, y - 26 * scale, round(62 * scale), '#ff631480')
+    magic.play('blaze', x, y, t, { scale })
   }
   const town = architecture({
     c,
@@ -101,6 +97,8 @@ function painter(canvas) {
     flames,
     parts,
   })
+  const battle = battlePainter({ c, images, glow }, magic)
+  const port = harborPainter({ c, images, rect, path, glow }, magic)
   function scenery(w, cam, ash, gloom) {
     c.save()
     c.imageSmoothingEnabled = false
@@ -132,6 +130,7 @@ function painter(canvas) {
       c.globalAlpha = 1
     }
     town.back(w, ash)
+    battle(w)
     c.translate(-cam, 0)
     town.houses(w, ash)
     if (!ash) fx.birds(w)
@@ -151,6 +150,9 @@ function painter(canvas) {
     town,
     fx,
     iron,
+    heel,
+    magic,
+    port,
     reduce,
     scenery,
   }
@@ -174,11 +176,192 @@ export function renderer(canvas) {
     town,
     fx,
     iron,
+    heel,
+    magic,
+    port,
     reduce,
   } = painter(canvas)
+  // The burning house, before the sole comes through the roof and after it.
+  function siege(w) {
+    const { elapsed: u, time: t, cut } = w
+    const after = cut === 'crush' && u >= 7
+    const strain = cut === 'crush' ? ease((u - 3.6) / 2) : 0
+    rect(0, 0, 640, 360, after ? '#241427ae' : '#53151b77')
+    if (after || (cut === 'crush' && u > w.impactTime - 0.34)) {
+      // The hole follows the outline of the foot. Smoke and sky behind it.
+      const edge = [
+        [292, 40],
+        [300, 62],
+        [289, 84],
+        [309, 108],
+        [326, 97],
+        [352, 122],
+        [377, 104],
+        [406, 126],
+        [448, 113],
+        [476, 129],
+        [505, 103],
+        [540, 118],
+        [566, 88],
+        [560, 62],
+        [582, 40],
+      ]
+      path(edge, '#7f2f35')
+      c.save()
+      c.beginPath()
+      for (const [x, y] of edge) c.lineTo(x, y)
+      c.clip()
+      glow(438, 118, 130, '#ff8a4599')
+      for (let i = 0; i < 9; i++) {
+        const v = (t * 0.12 + i / 9) % 1
+        glow(310 + i * 31, 130 - v * 100, 34, '#2a1a2ccc')
+      }
+      c.restore()
+      for (let i = 1; i < edge.length; i++)
+        path([edge[i - 1], edge[i]], '#2a1822', 5)
+      for (const [x, y, dx, dy] of [
+        [326, 97, -9, 34],
+        [406, 126, 11, 27],
+        [505, 103, -6, 38],
+      ])
+        path(
+          [
+            [x, y],
+            [x + dx, y + dy],
+          ],
+          '#4a2730',
+          6,
+        )
+    }
+    if (strain && !after && u < w.impactTime - 0.34) {
+      // Cracks run along the rafters and the ceiling beam sags.
+      for (let i = 0; i < 7; i++) {
+        const x = 300 + i * 41,
+          n = strain * (22 + ((i * 13) % 30))
+        path(
+          [
+            [x, 52],
+            [x + 7, 52 + n * 0.4],
+            [x - 4, 52 + n * 0.7],
+            [x + 5, 52 + n],
+          ],
+          '#1c1220',
+          3,
+        )
+      }
+      path(
+        [
+          [230, 118],
+          [440, 118 + strain * 17],
+          [596, 118],
+        ],
+        '#3d2028',
+        11,
+      )
+      for (let i = 0; i < 46; i++) {
+        const v = (t * (0.7 + (i % 5) * 0.12) + i * 0.137) % 1
+        if (i / 46 > strain) break
+        rect(
+          212 + ((i * 97) % 372),
+          56 + v * v * 228,
+          2 + (i % 3) * 2,
+          2 + (i % 4),
+          i % 3 ? '#a4785a' : '#50303a',
+        )
+      }
+    }
+    if (cut === 'crush' && u > w.impactTime - 0.6 && !after) {
+      magic.play('slam', 440, 291, u - w.impactTime, { scale: 1.5 })
+      heel(w.fleet.crusher)
+      for (let i = 0; i < 34; i++) {
+        const v = u - w.impactTime + 0.3
+        rect(
+          440 + sin(i * 7) * (120 + v * 170),
+          60 + ((i * 53) % 90) + v * v * 260 + v * 80,
+          8 + (i % 4) * 7,
+          6,
+          i % 2 ? '#6b3a35' : '#2c1b26',
+        )
+      }
+    }
+    if (after) {
+      sprite('ruin', 40, 144)
+      sprite('ruin', 380, 144)
+      path(
+        [
+          [205, 48],
+          [450, 287],
+        ],
+        '#211928',
+        16,
+      )
+      path(
+        [
+          [205, 48],
+          [450, 287],
+        ],
+        '#582c30',
+        9,
+      )
+      path(
+        [
+          [440, 147],
+          [597, 288],
+        ],
+        '#45242b',
+        19,
+      )
+      for (let i = 0; i < 42; i++)
+        rect(58 + i * 12, 268 + sin(i) * 12, 5 + (i % 13), 7, '#381d27')
+      flames(548, 268, t, 0.62)
+      flames(96, 266, t + 0.8, 0.5)
+      glow(440, 200, 120, '#ff674557')
+      for (let i = 0; i < 16; i++) {
+        const v = (t * 0.21 + i / 16) % 1
+        rect(
+          300 + ((i * 71) % 270) + sin(t + i) * 7,
+          270 - v * 210,
+          2,
+          2,
+          '#ff9d50',
+        )
+      }
+    }
+  }
+  // Loose timber around Flock while he crawls out of the wreck.
+  function rubble(w) {
+    const y = 288
+    for (let i = 0; i < 13; i++) {
+      const x = 1216 + ((i * 47) % 96)
+      rect(
+        x,
+        y - 3 - (i % 3) * 2,
+        7 + (i % 4) * 3,
+        8,
+        i % 3 ? '#51313a' : '#7a4540',
+      )
+    }
+    path(
+      [
+        [1220, 288],
+        [1291, 249],
+      ],
+      '#2c1b26',
+      9,
+    )
+    path(
+      [
+        [1222, 286],
+        [1290, 248],
+      ],
+      '#7b4636',
+      4,
+    )
+    flames(1222, 286, w.time, 0.55)
+  }
   return function draw(w) {
     const { p, stage: s, cut, time: t, elapsed: u, ai } = w
-    const ash = s >= 7 || (cut === 'crush' && u >= w.impactTime)
+    const ash = s >= 7
     const gloom = ash
       ? 1
       : s === 6
@@ -193,6 +376,7 @@ export function renderer(canvas) {
     c.imageSmoothingEnabled = false
     c.save()
     compose(c, w, hit, reduce.matches)
+    const rite = ritual({ c, glow }, magic, w)
     const story = (name) => drawActor(c, images, w.people.cast[name])
     if (s === 11) {
       rect(0, 0, 640, 360, '#08060e')
@@ -202,54 +386,20 @@ export function renderer(canvas) {
     if (w.inside) {
       sprite('room', 0, 0)
       sprite('hearth', 0, 0)
-      flames(75, 271, t)
+      flames(75, 271, t, 0.72)
       glow(130, 169, 136, '#ffe78562')
       glow(275, 230, 100, '#ffaf4155')
       story('grandfather')
       c.drawImage(images.room, 438, 225, 60, 15, 438, 225, 60, 15)
       story('mother')
-      if (s === 6) {
-        rect(0, 0, 640, 360, u < 7 ? '#53151b77' : '#241427ae')
-        if (u >= 7) {
-          sprite('ruin', 40, 144)
-          sprite('ruin', 380, 144)
-          path(
-            [
-              [205, 48],
-              [450, 287],
-            ],
-            '#211928',
-            16,
-          )
-          path(
-            [
-              [205, 48],
-              [450, 287],
-            ],
-            '#582c30',
-            9,
-          )
-          path(
-            [
-              [440, 147],
-              [597, 288],
-            ],
-            '#45242b',
-            19,
-          )
-          for (let i = 0; i < 42; i++)
-            rect(58 + i * 12, 268 + sin(i) * 12, 5 + (i % 13), 7, '#381d27')
-          glow(440, 200, 120, '#ff674557')
-        }
-      }
+      if (s === 6) siege(w)
     } else {
       // Cache the pixel landscape at its native resolution. Repaint on
-      // every camera move, scene change or cinematic frame.
+      // every camera move and scene change, otherwise at a steady lower rate.
       if (
         w !== lastWorld ||
         cam !== lastCam ||
-        cut ||
-        t - lastTime >= 1 / 24 ||
+        t - lastTime >= (cut ? 1 / 40 : 1 / 24) ||
         s !== lastStage
       ) {
         background.scenery(w, cam, ash, gloom)
@@ -260,41 +410,24 @@ export function renderer(canvas) {
       }
       c.drawImage(layer, 0, 0)
       c.translate(-cam, 0)
+      if (s >= 7 && cam > 1500) port.back(w)
       if (s >= 7 && s < 10) {
         for (const g of w.fleet.guards) {
           if (abs(g.x - cam - 320) < 600)
             iron(g, s === 7 && cut !== 'mages', g.sensor.state === 'alarm')
         }
-        if (cut === 'mages' && u > 2.7 && u < w.breakTime) {
-          for (let j = 0; j < 3; j++) {
-            const x = 1570 + j * 42
-
-            let pts = []
-            for (let i = 0; i < Math.min(49, (u - 2.7) * 20); i++) {
-              const px = x - i * 4 + sin(i * 0.45 + j) * 10,
-                py = 288 - i * 3
-              pts.push([px, py])
-              if (i % 5 === 0) {
-                path(
-                  [
-                    [px, py],
-                    [px - 7, py - 15],
-                    [px + 3, py - 28],
-                  ],
-                  '#87fd80',
-                  2,
-                )
-                glow(px, py, 18, '#64ff9f')
-              }
-            }
-            path(pts, '#bfff8c', 3)
-          }
-        }
       }
-      if (s >= 9) iron(w.fleet.ford, cut === 'river')
+      if (s === 9) {
+        iron(w.fleet.ford, cut === 'river')
+        port.steamer(w)
+      }
       town.ground(w, ash)
+      if (s >= 7) port.props(w)
       fx.shadows(w)
+      rite.under()
+      drawThrong(c, images, w, false)
       crowds({ c, images, rect, path, glow }, w, ash)
+      if (cut === 'mages' && u > w.breakTime - 1.7) heel(w.fleet.guards[2])
       if (s === 0) {
         const a = cut === 'letter' ? ease(u / 3.5) : w.line >= 0 ? 1 : 0
         const x = 284 + sin(t) * 8
@@ -341,23 +474,38 @@ export function renderer(canvas) {
         if (s === 8) story('daughter')
       }
       if (s === 9) {
-        sprite('boat', 2420 + (cut ? u * 49 : 0), 260 + sin(t * 2) * 2)
         if (!cut || u < 8) story('daughter')
       }
       c.translate(cam, 0)
+    }
+    if (cut === 'escape') {
+      c.save()
+      c.translate(-cam, 0)
+      rubble(w)
+      c.restore()
     }
     c.save()
     c.translate(round(w.actorX - (w.inside ? 0 : cam)), round(w.actorY))
     drawActor(c, images, { ...p, x: 0, y: 0 }, w.item)
     c.restore()
+    if (!w.inside) {
+      c.save()
+      c.translate(-cam, 0)
+      drawThrong(c, images, w, true)
+      if (s === 9) port.surge(w)
+      c.restore()
+    }
     const stone = cover.find((x) => abs(x - p.x) < 29)
     if (ai.hidden && p.crouch && stone !== undefined) parts(stone - cam, 0)
     if (!w.inside) {
-      const start = (ash ? 2272 : 1552) - cam
-      const width = ash ? 192 : 400
-      if (start < 640 && start + width > 0) {
-        fx.water(w, ash, start, width)
-      }
+      const start = (ash ? harbor.quay : 1552) - cam
+      const width = ash ? harbor.shore - harbor.quay : 448
+      if (start < 640 && start + width > 0) fx.water(w, ash, start, width)
+      c.save()
+      c.translate(-cam, 0)
+      for (const a of w.fx.splashes)
+        magic.play('splash', a.x, 301, t - a.time, { scale: 0.9 })
+      c.restore()
     }
     if (cut === 'river') {
       if (u > 6 && u < 11.8) {
@@ -371,13 +519,12 @@ export function renderer(canvas) {
           )
       }
     }
-    if (cut === 'crush' && !w.inside) {
-      c.save()
-      c.translate(-cam, 0)
-      iron(w.fleet.crusher)
-      c.restore()
-    }
     fx.light(w, ash, gloom)
+    // Magic makes its own light, so the red dusk does not tint it.
+    c.save()
+    c.translate(-cam, 0)
+    rite.over()
+    c.restore()
     if (hit >= 0 && hit < 0.25 && !reduce.matches)
       rect(0, 0, 640, 360, 'rgba(255,226,147,' + Math.max(0, 1 - hit * 4) + ')')
     c.restore()
@@ -388,10 +535,11 @@ export function renderer(canvas) {
     }
     const fade = Math.max(
       w.fade / 0.36,
-      cut === 'crush' ? Math.max(0, 1 - abs(u - 3.4) * 3.4) : 0,
       cut === 'crush'
-        ? Math.max(Math.min(1, (u - 6.1) * 3, (11 - u) * 0.48), ease(u - 27))
+        ? Math.max(Math.min(1, (u - 6.55) * 2.4, (11 - u) * 0.48), ease(u - 27))
         : 0,
+      cut === 'escape' ? Math.max(1 - u / 1.1, (u - 12) / 0.9) : 0,
+      cut === 'river' ? Math.min(1, (u - 10) * 1.6, (12 - u) * 1.3) : 0,
       cut === 'end' ? (u - 14) / 3 : 0,
       cut === 'caught' ? u : 0,
     )

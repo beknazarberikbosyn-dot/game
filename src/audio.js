@@ -160,6 +160,11 @@ export class Audio {
       else {
         if (w.stage < 6 && w.cut !== 'arrival') levels.village = [0.45, 0]
         if (w.stage >= 7) levels.ruins = [0.42, 0]
+        // The crowd is loudest at the pier and falls silent as the pier breaks.
+        const crowd = w.crowd.list.filter(
+          (a) => a.active && Math.abs(a.x - this.ear) < 330,
+        ).length
+        if (crowd > 1) levels.panic = [Math.min(0.3, 0.04 + crowd * 0.012), 0]
         if (w.stage === 6 || w.cut === 'arrival') {
           const ships = w.fleet.ships
           const near = ships.reduce((a, b) =>
@@ -168,7 +173,10 @@ export class Audio {
           const { volume, pan } = spatial(near.x, this.ear)
           levels.engines = [0.16 + 0.32 * volume, pan]
         }
-        const river = spatial(w.stage >= 7 ? 2370 : 1634, this.ear)
+        const river = spatial(
+          w.stage >= 7 ? Math.min(3300, Math.max(2300, this.ear)) : 1634,
+          this.ear,
+        )
         if (river.volume > 0.13) levels.brook = [river.volume * 0.4, river.pan]
       }
     }

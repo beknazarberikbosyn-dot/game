@@ -38,4 +38,5 @@ export const clips = {
   depth: [71.19, 5],
   engines: [76.29, 9],
   ruins: [85.39, 10],
+  panic: [95.49, 9],
 }

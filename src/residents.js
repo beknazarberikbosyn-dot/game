@@ -1,5 +1,6 @@
 import { actor, animate, entity, drawActor } from './animation.js'
 import { street } from './settlement.js'
+import { cries, pleas } from './crowd.js'
 
 const { cos, sin } = Math
 
@@ -181,7 +182,7 @@ export function population() {
       i < 6 ? 1540 + 59 * i : 1790 + 66 * (i - 6),
       288,
     ),
-    goal: i < 6 ? 2290 + 16 * i : 1570 + 42 * (i - 6),
+    goal: i < 6 ? 2290 + 16 * i : 1580 + 28 * (i - 6),
     role: i < 6 ? 'flee' : 'defend',
   }))
   const cast = {}
@@ -286,12 +287,23 @@ function overhear(w) {
   }
   if (w.invasion > 0 || w.stage >= 7) {
     const list = w.stage >= 7 ? p.city : p.villagers
-    if (w.stage >= 8 || (w.invasion < 1 && w.stage < 7)) return
-    for (let i = 0; i < list.length; i++) {
-      const a = list[i]
-      if (a.role === 'defend' || a.route === 'daily') continue
-      offer(a, a.route === 'notice' ? ['Солнце…', 'The sun…'] : calls[i % 4])
+    if (w.invasion < 1 && w.stage < 7) return
+    // Runners pass quickly: a shout stays with its speaker until it is read.
+    if (prev && prev.until > w.time && prev.a.active) {
+      if (Math.abs(prev.a.x - w.p.x) < 250) {
+        p.voice = prev
+        return
+      }
     }
+    const lines = w.stage === 9 ? pleas : cries
+    for (const [i, a] of w.crowd.list.entries())
+      offer(a, lines[(i + a.trip) % lines.length])
+    if (w.stage < 8)
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i]
+        if (a.role === 'defend' || a.route === 'daily') continue
+        offer(a, a.route === 'notice' ? ['Солнце…', 'The sun…'] : calls[i % 4])
+      }
   } else {
     for (const [i, j, lines] of chats) {
       const beat = Math.floor((w.time + i) / 3.6) % 4
@@ -304,6 +316,7 @@ function overhear(w) {
       )
     }
   }
+  if (p.voice) p.voice.until = w.time + 2.6
   if (p.voice && p.voice.phrase !== prev?.phrase && prev?.a !== p.voice.a)
     w.emit('murmur', { x: p.voice.a.x })
 }
@@ -340,7 +353,7 @@ export function residents(w, dt) {
         a.action = 'look'
         continue
       }
-      const reached = s >= 8 || (w.cut === 'mages' && u >= w.breakTime)
+      const reached = w.cut === 'mages' && u >= w.breakTime
       if (defend && s >= 8) {
         a.active = false
         continue
@@ -353,13 +366,21 @@ export function residents(w, dt) {
       if (defend) {
         a.face = -1
         if (w.cut === 'mages')
-          a.action = reached ? 'down' : u > 1 ? 'cast' : 'point'
-        if (reached) a.opacity = Math.max(0, 1 - (u - w.breakTime) / 1.6)
+          a.action =
+            u < 1
+              ? 'point'
+              : u < w.breakTime - 1.5
+                ? 'cast'
+                : u < w.breakTime - 0.6
+                  ? 'surprise'
+                  : 'hide'
+        // Gone under the sole. Nobody fades away: the foot stays where it is.
+        if (reached) a.active = false
       } else if (a.x >= a.goal - 1) {
         a.opacity = Math.max(0, (a.opacity ?? 1) - dt)
         if (!a.opacity) a.active = false
       }
-      a.mood = defend ? 'angry' : 'fear'
+      a.mood = defend && u < w.breakTime - 1.5 ? 'angry' : 'fear'
     }
   }
   overhear(w)
@@ -441,6 +462,16 @@ export function crowds(ctx, w, ash) {
     if (!a.active || Math.abs(a.x - w.cam - 320) > 386) continue
     c.save()
     c.globalAlpha = a.opacity ?? 1
+    if (a.role === 'defend' && w.cut === 'mages') {
+      const g = w.fleet.guards[2]
+      const sole = g.y + (g.feet[1].ankle[1] + 19) * g.scale
+      const k = Math.min(1, Math.max(0.1, (a.y - sole) / 48))
+      if (w.elapsed > w.breakTime - 0.6 && k < 1) {
+        c.translate(a.x, a.y)
+        c.scale(1 + (1 - k) * 0.4, k)
+        c.translate(-a.x, -a.y)
+      }
+    }
     drawActor(c, images, a, a.item)
     if (a.action === 'cast' && !ash) {
       for (let i = 0; i < 8; i++)
