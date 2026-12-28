@@ -33,8 +33,10 @@ html = re.sub(
 html = html.replace("assets/cover.png", images.pop("cover")).replace(
     "assets/tree.png", images["tree"]
 )
+audio = data("audio/mpeg", (root / "assets/game.mp3").read_bytes())
 scripts = (
     '<script type="importmap">' + json.dumps({"imports": modules}) + "</script>"
+    "<script>window.gameAudio=" + json.dumps(audio) + "</script>"
     "<script>window.gameImages=" + json.dumps(images) + "</script>"
     '<script type="module">import "game/main"</script>'
 )

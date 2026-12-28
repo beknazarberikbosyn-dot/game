@@ -409,7 +409,10 @@ export class World {
       }
       return
     }
-    this.emit('use')
+    const jar =
+      (this.stage === 1 && this.line === 1) ||
+      (this.stage === 3 && this.line === 0)
+    this.emit(jar ? 'jar' : this.stage === 5 ? 'bucket' : 'use')
     this.p.vx = 0
     this.p.face = 1
     if (script[this.stage]?.[++this.line]) return

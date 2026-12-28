@@ -133,6 +133,7 @@ export function machines(w, dt) {
       ship.anim = a * 11
       ship.y = 46 + sin(a * 1.7) * 2 + ship.delay * 13
       ship.angle = sin(a * 1.3) * 0.024
+      if (a >= 3.6 && a - dt < 3.6) w.emit('hatch', { x: ship.x })
       ship.open = ease((a - 3.6) / 0.8) * (1 - ease((a - 6.8) / 0.9))
       const prev = ship.drop
       ship.drop = ease((a - 4.3) / 2.4)
