@@ -92,6 +92,9 @@ const blaze = {
   },
 }
 const list = [
+  ['strike', 'impacts/blunt-hit', 20],
+  ['sigil', 'arcane/rune-circle', 8, { palette: ember }],
+  ['briar', 'nature/root-snare', 15, { palette: ember }],
   ['blaze', blaze, 12],
   ['rune', 'arcane/rune-circle', 8, { palette: sap }],
   ['charge', 'arcane/spell-charge', 15, { palette: sap }],
