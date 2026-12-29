@@ -17,7 +17,7 @@ const names =
   'engine freighter street hearth leaves earth cloud profiles sky hills woods room ruin props tiles tree bird landmarks burnt steamer craft skyline skyline-ash quarter quarter-ash'
     .split(' ')
     .concat(Object.keys(spells).map((name) => 'fx-' + name))
-const images = {}
+export const images = {}
 export async function loadArt() {
   await Promise.all(
     names.map(async (name) => {

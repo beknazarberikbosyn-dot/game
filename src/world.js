@@ -86,13 +86,16 @@ export const stages = [
   ],
   [3290, 3410, 'Обыщи берег', 'Search the bank'],
   [3410, 3410, 'Волк', 'Wolf'],
+  [300, 300, 'Досмотр', 'Inspection'],
+  [300, 300, 'Таможня', 'Customs'],
+  [300, 300, 'Обморок', 'Blackout'],
 ]
 export function snapshot(stage) {
   return {
     version: 1,
     book: 1,
     unlocked: [1],
-    chapters: stage === 11 ? ['prologue'] : [],
+    chapters: stage >= 11 ? ['prologue'] : [],
     stage,
     x: stages[stage][0],
     y: floor,

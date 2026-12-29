@@ -10,7 +10,9 @@ import {
   valid,
   snapshot,
 } from './world.js'
-import { renderer, loadArt } from './render.js'
+import { Customs } from './customs.js'
+import { rail } from './rail.js'
+import { renderer, loadArt, images } from './render.js'
 import { Audio as Sound } from './audio.js'
 
 const $ = (selector) => document.querySelector(selector)
@@ -21,7 +23,21 @@ const menu = $('#menu'),
   touch = $('#touch')
 const prefs = settings(),
   sound = new Sound(prefs),
-  draw = renderer(canvas)
+  drawWorld = renderer(canvas)
+function draw(world) {
+  if (world instanceof Customs) rail(canvas, world, images, prefs.lang)
+  else drawWorld(world)
+}
+function combatKeys() {
+  const available = [...'QRFTYUIOP']
+    .map((k) => 'Key' + k)
+    .filter((k) => !Object.values(prefs.keys).includes(k))
+  return { root: available[0], vine: available[1] }
+}
+function finish() {
+  if (w.stage === 11) play(12, true)
+  else show('home')
+}
 let mode = 'boot',
   w,
   save = read('save'),
@@ -76,7 +92,8 @@ function release() {
 }
 function play(stage, reset = false) {
   if (reset) {
-    w = new World(stage, gameEvent)
+    w =
+      stage >= 12 ? new Customs(stage, gameEvent) : new World(stage, gameEvent)
     gameEvent('save', snapshot(stage))
   }
   release()
@@ -370,6 +387,10 @@ const aliases = {
   Enter: 'use',
   ArrowUp: 'jump',
 }
+function resolveKey(code) {
+  const keys = { ...prefs.keys, ...combatKeys() }
+  return aliases[code] || Object.keys(keys).find((k) => keys[k] === code)
+}
 function input(k, down) {
   if (down && !held[k]) pressed[k] = true
   held[k] = down
@@ -416,38 +437,83 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (w.finished) {
-    if (code === 'Enter' || code === prefs.keys.use) show('home')
+    if (code === 'Enter' || code === prefs.keys.use) finish()
     return
   }
-  const k = aliases[code] || actions.find((key) => prefs.keys[key] === code)
+  const k = resolveKey(code)
   if (k) {
     e.preventDefault()
     input(k, true)
   }
 })
 window.addEventListener('keyup', (e) => {
-  const k = aliases[e.code] || actions.find((key) => prefs.keys[key] === e.code)
+  const k = resolveKey(e.code)
   if (k) input(k, false)
 })
 window.addEventListener('blur', () => {
   release()
   if (mode === 'play' && !w.finished) show('paused')
 })
-document.addEventListener('visibilitychange', () =>
-  sound.hold(document.hidden),
-)
+document.addEventListener('visibilitychange', () => sound.hold(document.hidden))
 $('#pause').onclick = back
 for (const el of touch.children) {
   el.onpointerdown = (e) => {
     el.setPointerCapture(e.pointerId)
-    if (w.finished) show('home')
+    if (w.finished) finish()
     else input(el.dataset.key, true)
   }
   el.onlostpointercapture = () => input(el.dataset.key, false)
 }
 function status() {
   const { stage: s, line, cut, elapsed: u, ai } = w
-  const key = (k) => keyLabel(prefs.keys[k])
+  const key = (k) => keyLabel(prefs.keys[k] || combatKeys()[k])
+  const fighting = s === 13
+  touch.classList.toggle('combat', fighting)
+  if (w instanceof Customs) {
+    hud.classList.remove('title')
+    text($('#voice'), '')
+    const keys = ['use', 'run', 'root', 'vine']
+    for (const el of touch.children) {
+      if (keys.includes(el.dataset.key)) text(el, key(el.dataset.key))
+    }
+    const stats =
+      '♥ ' +
+      w.hp +
+      ' / 8    ◆ ' +
+      w.kills +
+      ' / 15    ' +
+      (w.magic ? Math.ceil(w.magic) + 's' : tr('Чары готовы', 'Magic ready'))
+    text(
+      $('#goal'),
+      fighting
+        ? stats +
+            '\n' +
+            keys
+              .map(
+                (k, i) =>
+                  key(k) +
+                  ' ' +
+                  tr(
+                    ['кулак', 'нога', 'корни', 'шипы'][i],
+                    ['punch', 'kick', 'roots', 'thorns'][i],
+                  ),
+              )
+              .join('   ')
+        : s === 12 && w.time >= 4
+          ? key('use') + tr('  Пропустить', '  Skip')
+          : '',
+    )
+    text($('#subtitle'), w.message(prefs.lang, key))
+    text(
+      $('#prompt'),
+      w.finished
+        ? tr('В главное меню', 'Main menu') + '  [' + key('use') + ']'
+        : '',
+    )
+    return
+  }
+  text(touch.children[3], '»')
+  text(touch.children[4], '✦')
   let goal = stages[s][2 + prefs.lang],
     sub = w.note?.[prefs.lang] || script[s]?.[line]?.[prefs.lang] || '',
     prompt = ''
@@ -519,7 +585,11 @@ function status() {
     if ((cut === 'end' && u >= 17) || s === 11)
       sub = tr('КНИГА I   ·   ВОЛК', 'BOOK I   ·   WOLF')
     if (w.finished)
-      prompt = tr('В главное меню', 'Main menu') + '   [' + key('use') + ']'
+      prompt =
+        tr('Девятнадцать лет спустя', 'Nineteen years later') +
+        '   [' +
+        key('use') +
+        ']'
   }
   hud.classList.toggle('title', s === 11 || (cut === 'end' && u >= 17))
   const voice = w.people.voice,

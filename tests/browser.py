@@ -161,14 +161,30 @@ with sync_playwright() as api:
     stage(11)
     assert "WOLF" in page.inner_text("#subtitle")
     tap()
-    assert page.locator(".home").count() == 1
-    click("Continue")
-    page.wait_for_timeout(450)
-    wait(200)
+    stage(12)
+    wait(49300)
+    stage(13)
+    assert "Punch" in page.inner_text("#subtitle")
+    for keys in [["e"],["Shift"],["Space","e"],["s","e"],["q"],["r","e"]]:
+        for key in keys:
+            tap(key)
+        wait(3200)
+    assert "6 / 15" in page.inner_text("#goal")
+    page.keyboard.down("d")
+    for i in range(140):
+        page.keyboard.press("q")
+        page.keyboard.press("e")
+        wait(350)
+        if "15 / 15" in page.inner_text("#goal"):
+            break
+    page.keyboard.up("d")
+    wait(8000)
+    stage(14)
+    assert "To be continued" in page.inner_text("#subtitle")
     tap()
     assert page.locator(".home").count() == 1
     assert not errors, errors
     print(
-        "Passed: menus, locks, language, reload, all stages via controls, epilogue replay"
+        "Passed: menus, locks, language, reload, all stages via controls, customs tutorial"
     )
     browser.close()
