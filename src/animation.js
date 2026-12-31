@@ -70,7 +70,8 @@ export function animate(a, next, emotion, dt) {
   const t = a.stateTime,
     moving = next === 'walk' || next === 'run',
     run = next === 'run'
-  if (moving) a.phase += (abs(a.vx) * dt * PI) / (run ? 22 : 15)
+  if (moving)
+    a.phase += (Math.hypot(a.vx, a.vz || 0) * dt * PI) / (run ? 22 : 15)
   a.anim = moving ? a.phase : t
   const swing = moving ? sin(a.phase) : 0,
     breath = sin(a.age * 3.1 + a.type)
@@ -275,9 +276,9 @@ export function directPlayer(w, dt) {
         ? w.ai.hidden
           ? 'hide'
           : 'crouch'
-        : abs(a.vx) > 121
+        : Math.hypot(a.vx, a.vz || 0) > 121
           ? 'run'
-          : abs(a.vx) > 2
+          : Math.hypot(a.vx, a.vz || 0) > 2
             ? 'walk'
             : w.stage >= 7
               ? 'exhausted'
@@ -300,6 +301,39 @@ export function directPlayer(w, dt) {
   animate(a, state, emotion, dt)
 }
 
+// Running crowd members share one bounded sheet per outfit. Dialogue,
+// carried objects and special gestures still use the live joints.
+const sheets = new Map()
+function cachedPose(c, a) {
+  const moving = a.state === 'run' || a.state === 'walk'
+  const count = moving ? 32 : 12
+  const phase = moving ? a.phase / (2 * PI) : a.age * 0.8
+  const frame = Math.floor((phase % 1) * count)
+  const key = a.type + ':' + a.state
+  if (!sheets.has(key)) {
+    const sheet = document.createElement('canvas')
+    sheet.width = 112 * count
+    sheet.height = 96
+    sheets.set(key, { sheet, ready: new Set() })
+  }
+  const { sheet, ready } = sheets.get(key)
+  if (!ready.has(frame)) {
+    const pen = sheet.getContext('2d')
+    pen.setTransform(1, 0, 0, 1, 112 * frame + 53, 88)
+    figure(
+      pen,
+      a.type,
+      a.state,
+      (frame / count) * (moving ? PI / 4 : 1.25),
+      (frame / count) * 2 * PI,
+      moving ? {} : a.pose,
+      '',
+      a.emotion,
+    )
+    ready.add(frame)
+  }
+  c.drawImage(sheet, frame * 112, 0, 112, 96, -53, -88, 112, 96)
+}
 export function drawActor(c, img, a, item) {
   if (!a.active || a.pose.step === undefined) return
   const q = a.pose,
@@ -314,7 +348,20 @@ export function drawActor(c, img, a, item) {
   }
   c.scale(scale, scale)
   if (
+    a.type &&
+    !item &&
+    (state === 'run' ||
+      state === 'walk' ||
+      a.id.startsWith('ward') ||
+      (a.id.startsWith('runner') &&
+        ['hide', 'fear', 'down'].includes(state) &&
+        a.stateTime > 0.25))
+  )
+    cachedPose(c, a)
+  else if (
     !a.type &&
+    !a.rear &&
+    !a.vz &&
     !item &&
     ['run', 'walk', 'jump', 'fall', 'land'].includes(state)
   ) {
@@ -328,6 +375,20 @@ export function drawActor(c, img, a, item) {
         ? (a.phase / (2 * PI)) % 1
         : a.stateTime / (state === 'land' ? 0.16 : 0.36),
     )
-  } else figure(c, a.type, state, a.age, a.phase, q, item, a.emotion)
+  } else
+    figure(
+      c,
+      a.type,
+      state,
+      a.age,
+      a.phase,
+      {
+        ...q,
+        rear: a.rear,
+        vertical: a.rear || Math.abs(a.vz || 0) > Math.abs(a.vx),
+      },
+      item,
+      a.emotion,
+    )
   c.restore()
 }

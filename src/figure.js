@@ -162,7 +162,7 @@ export function figure(
       Math.sqrt(max(0, 22 ** 2 - lean ** 2)) * -1 +
       breath * 0.8 +
       (state === 'sleep' ? 3 : 0)
-  const bw = heavy ? 12 : [3, 7, 9].includes(id) ? 10 : little ? 7 : 8
+  const bw = heavy ? 12 : [3, 7, 9].includes(id) ? 10 : little ? 8 : 10
   const skin = [5, 8, 13].includes(id) ? '#bd7854' : '#e6a572'
   function block(fill, x, y, w, h) {
     c.fillStyle = fill
@@ -212,6 +212,10 @@ export function figure(
       fx = z * (run ? 19 : 12) - (run ? 8 : 2) * up
       fy +=
         -(run ? 19 : 7) * up ** 2 - (run ? max(0, Math.abs(z) - 0.74) * 26 : 0)
+      if (q.vertical) {
+        fx = side * 7 + z * 2
+        fy = -4 + z * 4 - up * 9
+      }
     } else if (sit) {
       fx = front ? 15 + (id % 5) : 6
       fy = -2 + sin(t * 2 + id) * (front ? 1 : 0)
@@ -231,12 +235,16 @@ export function figure(
     } else if (low || upper) {
       fx = front ? 10 : -15
     } else if (attacking) fx += side * drive * 7
+    if (state === 'fallen') {
+      fx = side * (4 + phase * 3)
+      fy = front ? -1 : -5
+    }
     if (state === 'jump' || state === 'takeoff' || state === 'fall') {
       const drift = state === 'fall' ? phase : 1 - phase
       fy -= min(1, drift) * 5
       fx += side * min(1, drift) * 5
     }
-    const start = [side * 2, hip]
+    const start = [side * 4, hip]
     const [knee, ankle] = bend(...start, fx - start[0], fy - hip, 15, 1)
     bone(
       start,
@@ -271,13 +279,17 @@ export function figure(
   function arm(side) {
     const near = side === 1,
       held = near && item
-    const start = [tx - 3 * side, ty + 4]
+    const start = [tx - (attacking || state === 'catch' ? 3 : 7) * side, ty + 4]
     const s = -side * stride
     let dx = 5 + (q.reach || 0),
       dy = 19 - (q.raise || 0) * 1.4
     if (moving) {
       dx = s * (run ? 19 : 15) + 5
       dy = run ? 1 - s * 10 : 17 - s * 5
+      if (q.vertical) {
+        dx = -side * 5
+        dy = 15 + s * 8
+      }
     }
     if (state === 'guard' || state === 'aim' || attacking || low) {
       dx = near ? 12 : 18
@@ -333,6 +345,10 @@ export function figure(
     if (state === 'hurt' || state === 'stagger' || state === 'pain') {
       dx = near ? 7 : 10
       dy = 9
+    }
+    if (state === 'fallen') {
+      dx = side * 4
+      dy = near ? 21 : -15
     }
     if (state === 'surrender') {
       dx = 10
@@ -414,7 +430,10 @@ export function figure(
       line('#965831', 3, [x - 8, y - 14], [x + 5, -3])
       block(ink, x + 4, -5, 10, 4)
     }
-    if (id === 16 && !['inspect', 'paper', 'idle', 'walk'].includes(state)) {
+    if (
+      id === 16 &&
+      !['inspect', 'paper', 'idle', 'walk', 'fallen'].includes(state)
+    ) {
       c.save()
       c.translate(x, y)
       if (state !== 'aim') c.rotate(1.12)
@@ -424,7 +443,7 @@ export function figure(
       block(leather, -3, -2, 5, 6)
       c.restore()
     }
-    if (id === 15) {
+    if (id === 15 && state !== 'fallen') {
       const a = state === 'aim' ? -1.3 + smooth(phase) * 2.95 : 0.24
       bone(hand, [x + 26 * sin(a), y - 26 * cos(a)], 4, '#2b1d28', '#bc8053')
     }
@@ -525,7 +544,7 @@ export function figure(
     -12,
     9,
     -8,
-    11,
+    9,
     -6,
     8,
     -5,
@@ -699,13 +718,43 @@ export function figure(
     ['sleep', 'down', 'pain'].includes(state) ||
     ['cry', 'pain'].includes(mood) ||
     t % 3.8 < 0.095
-  block(ink, 3, -10, 5, 1)
-  if (!shut) {
-    block('#ffdfac', 4, -9, 3, 2)
-    block(ink, 6, -9, 2, 2)
+  // The bridge sits off centre. Show the far eye and turn both shoulders into view.
+  const soft = [1, 4, 8, 10, 13].includes(id)
+  const beard = [2, 3, 7, 9, 17].includes(id)
+  poly('#ad6049', -5, -10, 6, -13, 9, -10, 9, -5, 6, 0, 0, 0, -5, -4)
+  poly(skin, -3, -10, 6, -12, 9, -9, 8, -4, 6, 0, 1, -1, -3, -5)
+  poly('#ffcc8f', 5, -11, 8, -10, 9, -7, 7, -6, 5, -7)
+  poly(hair, -7, -12, 0, -15, 6, -13, 2, -11, 0, -9, -1, -12, -5, -6)
+  if (soft) {
+    poly(hair, -9, -10, -5, -11, -4, -4, -6, 0, -7, 7, -11, 9, -9, 1)
+    block('#ed9c77', 0, -5, 3, 2)
+    block(gold, -5, -3, 2, 3)
   }
-  block(ink, 5, -4, 3, state === 'talk' && sin(21 * t) > 0.1 ? 2 : 1)
-  if (mood === 'cry') block('#9ad2d2', 4, -7, 1, 4)
+  if (beard) poly(hair, -4, -7, 0, -3, 4, -4, 8, -4, 7, 1, 4, 3, -2, 0)
+  for (const [x, width] of [
+    [-2, 4],
+    [6, 3],
+  ]) {
+    block(hair, x, -10, width, 1)
+    block(ink, x, -8, width, 1)
+    if (!shut) {
+      block('#fff1ce', x, -8, width, 2)
+      block(ink, x + width - 2, -8, 2, 2)
+    }
+  }
+  block('#b96948', 4, -6, 2, 1)
+  block(
+    soft ? '#ac5141' : beard ? '#d78356' : '#763f35',
+    2,
+    -3,
+    4,
+    state === 'talk' && sin(21 * t) > 0.1 ? 2 : 1,
+  )
+  if (mood === 'cry') block('#9ad2d2', 0, -6, 1, 4)
+  if (q.rear) {
+    poly(hair, -9, -12, 6, -16, 10, -11, 9, -4, 6, 1, -7, 0)
+    poly(shine, -7, -12, 1, -15, 8, -12, 3, -13, -1, -10, 0, -13)
+  }
   c.restore()
   if (hero) {
     poly(
