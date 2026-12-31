@@ -149,7 +149,7 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
       [1, '#f08541'],
     ]),
   ]
-  const haze = ['#292538', '#822338'].map((col) =>
+  const haze = ['#292538', '#373457'].map((col) =>
     ramp(62, 138, [
       [0, col + '00'],
       [1, col + '92'],
@@ -160,17 +160,17 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
     c.save()
     if (gloom < 1)
       for (const a of fx.clouds) {
-        c.globalAlpha = 0.67
+        c.globalAlpha = 0.11
         sprite('cloud', a.x - cam * 0.22, a.y - 32, a.width, a.height)
       }
     if (!gloom) glow(465, 79, 103, '#fff8b874')
     else {
-      c.globalAlpha = gloom
+      c.globalAlpha = gloom * 0.16
       c.fillStyle = skies[+ash]
       c.fillRect(0, 0, 640, 360)
       glow(464, 112, 112, '#ff702f88')
       for (const a of fx.clouds) {
-        c.globalAlpha = 0.16
+        c.globalAlpha = 0.07
         sprite('cloud', a.x - cam * 0.22, a.y - 50, a.width * 1.6, a.height * 2)
       }
     }
@@ -296,7 +296,7 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
               [x - 117, 288],
               [x - 168, 288],
             ],
-            '#ffe89818',
+            '#ffe8980c',
           )
           path(
             [
@@ -305,7 +305,7 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
               [x - 98, 288],
               [x - 112, 288],
             ],
-            '#ffe89812',
+            '#ffe89809',
           )
         }
         glow(cam + 465, 79, 270, '#ffca503d')
@@ -316,10 +316,10 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
       } else {
         for (const a of w.town.buildings) {
           if (abs(a.x - cam - 320) > 470) continue
-          glow(a.x, 260, round(122 + sin(t * 9 + a.x) * 9), '#e64e1766')
+          glow(a.x, 260, round(122 + sin(t * 9 + a.x) * 9), '#fe733432')
           for (let j = 0; j < 6; j++) {
             const v = (t * 0.25 + j * 0.166) % 1
-            glow(a.x + v * 50, 206 - v * 214, round(39 + v * 55), '#59303b4f')
+            glow(a.x + v * 50, 206 - v * 214, round(39 + v * 55), '#32293e48')
           }
         }
       }

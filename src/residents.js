@@ -188,7 +188,7 @@ export function population() {
   const cast = {}
   for (const [kind, x] of [
     ['mother', 358],
-    ['grandfather', 470],
+    ['grandfather', 408],
     ['daughter', 1944],
     ['apothecary', 1908],
     ['child', 860],
@@ -486,47 +486,155 @@ export function crowds(ctx, w, ash) {
   }
   if (!ash) {
     for (const a of dropped) rect(a.x, a.y - 7, 14, 7, '#935134')
-    const f = Math.sin(dog.anim)
+    const f = Math.sin(dog.anim),
+      moving = !!dog.vx
     c.save()
     c.translate(dog.x, dog.y)
     c.scale(dog.face, 1)
-    path(
-      [
-        [-8, -9],
-        [-15, -12 + f * 3],
-        [-17, -16],
-      ],
-      '#8b4526',
-      4,
-    )
-    for (const j of [-1, 1])
-      for (const side of [-1, 1])
+    const bob = moving ? -Math.abs(f) * 2 : 0
+    const coat = '#ae5931',
+      shade = '#542732',
+      sun = '#e59248',
+      cream = '#ffdb9a'
+    // Opposite pairs plant in sequence. The head and tail lag the shoulders.
+    for (const side of [-1, 1]) {
+      for (const pair of [-1, 1]) {
+        const phase = dog.anim + (side === 1 ? 0 : Math.PI) + pair * 0.9
+        const stride = moving ? Math.sin(phase) * 6 : side * 2
+        const step = moving ? Math.max(0, Math.cos(phase)) * 4 : 0
+        const x = pair * 7,
+          paw = x + stride
         path(
           [
-            [j * 7, -9],
-            [j * 7 + side * j * f * 4, -2],
+            [x, -10 + bob],
+            [x + pair * 2 + stride * 0.34, -6 - step * 0.55],
+            [paw, -2 - step],
+            [paw + 2, -2 - step],
           ],
-          side === 1 ? '#b46b35' : '#48232a',
+          side > 0 ? coat : shade,
           3,
         )
-    rect(-11, -15, 21, 9, '#6e3726')
-    rect(-10, -14, 19, 6, '#da8740')
-    rect(5, -21, 12, 13, '#a65229')
-    rect(4, -23, 6, 9, '#56262a')
-    rect(14, -15, 7, 5, '#fff1b1')
-    rect(19, -16, 3, 3, '#291922')
+      }
+    }
+    c.translate(0, bob)
+    path(
+      [
+        [-8, -10],
+        [-14, -10 + 2 * f],
+        [-19, -15 + 3 * f],
+        [-21, -18 + f * 4],
+      ],
+      coat,
+      4,
+    )
+    path(
+      [
+        [-18, -14 + 3 * f],
+        [-21, -18 + f * 4],
+      ],
+      cream,
+      3,
+    )
+    path(
+      [
+        [-12, -11],
+        [-9, -16],
+        [1, -15],
+        [10, -18],
+        [13, -11],
+        [9, -6],
+        [0, -8],
+        [-9, -6],
+      ],
+      shade,
+    )
+    path(
+      [
+        [-11, -11],
+        [-8, -15],
+        [1, -14],
+        [10, -17],
+        [10, -9],
+        [4, -8],
+        [-4, -10],
+        [-8, -7],
+      ],
+      coat,
+    )
+    path(
+      [
+        [-10, -12],
+        [-8, -15],
+        [1, -14],
+        [4, -15],
+        [6, -13],
+        [-6, -13],
+      ],
+      sun,
+    )
+    path(
+      [
+        [6, -12],
+        [12, -16],
+        [13, -10],
+        [10, -6],
+      ],
+      cream,
+    )
+    path(
+      [
+        [5, -15],
+        [11, -11],
+      ],
+      '#b82535',
+      2,
+    )
+    c.translate(10, -14)
+    c.rotate((moving ? 0.16 : 0.08) * Math.cos(dog.anim - 0.9))
+    path(
+      [
+        [-5, 0],
+        [-4, -6],
+        [-1, -8],
+        [5, -7],
+        [7, -3],
+        [11, -1],
+        [9, 3],
+        [0, 3],
+      ],
+      coat,
+    )
+    path(
+      [
+        [-5, 4],
+        [-7, -1],
+        [-5, -7],
+        [-1, -6],
+        [-2, 1],
+      ],
+      shade,
+    )
+    path(
+      [
+        [5, -3],
+        [11, -1],
+        [9, 2],
+        [3, 2],
+      ],
+      cream,
+    )
+    rect(9, -2, 3, 2, '#291922')
+    rect(4, -5, 2, 2, '#261a26')
     if (!dog.returned)
       path(
         [
-          [17, -13],
-          [22, -8],
-          [22 + f * 4, -3],
+          [7, 2],
+          [12, 6],
+          [12 + f * 4, 10],
         ],
         '#cf3340',
         2,
       )
-    rect(12, -18, 2, 2, '#261a26')
-    rect(5, -10, 8, 2, '#bd2526')
     c.restore()
   }
 }

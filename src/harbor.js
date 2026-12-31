@@ -165,7 +165,9 @@ export function harborPainter(ctx, fx) {
     c.translate(round(x), round(y + sin(t * 1.6) * 1.5))
     c.rotate(sin(t * 1.1) * 0.018)
     c.scale(scale, scale)
-    c.drawImage(images.craft, kind * 160, 0, 160, 112, -80, -108, 160, 112)
+    if (kind === 2)
+      c.drawImage(images.craft, 320, 0, 160, 112, -80, -108, 160, 112)
+    else c.drawImage(images.vessels, 49, 330, 414, 173, -80, -76, 160, 80)
     c.restore()
   }
   // Height of the gangway under a sailor.
@@ -187,7 +189,7 @@ export function harborPainter(ctx, fx) {
           '#2b2030a0',
         )
     }
-    c.drawImage(images.steamer, 0, 0, 304, 208, x, y, 304, 208)
+    c.drawImage(images.vessels, 0, 198, 512, 120, x, y + 10, 304, 178)
     const stand = (a, px, py) => {
       c.save()
       c.translate(px, py)
@@ -200,7 +202,7 @@ export function harborPainter(ctx, fx) {
     c.fillRect(x + 54, y + 85, 194, 2)
     for (const a of ship.people) if (!a.deck) stand(a, x + a.x, y + 137)
     for (const a of ship.crew) if (a.ship === 1) stand(a, x + a.x, y + 137)
-    c.drawImage(images.steamer, 0, 208, 304, 208, x, y, 304, 208)
+    c.drawImage(images.vessels, 0, 287, 512, 31, x, y + 142, 304, 46)
     // Paddle wheel behind its arch.
     c.save()
     c.beginPath()

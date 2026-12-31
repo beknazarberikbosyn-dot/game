@@ -14,7 +14,7 @@ import { drawActor } from './animation.js'
 import { cover, clamp } from './world.js'
 
 const names =
-  'engine freighter street hearth leaves earth cloud profiles sky hills woods room ruin props tiles tree bird landmarks burnt steamer craft skyline skyline-ash quarter quarter-ash'
+  'armor vessels cloud ruin commons bird craft valley hamlet ashes details terrain carriage depot cottage embers titan motion'
     .split(' ')
     .concat(Object.keys(spells).map((name) => 'fx-' + name))
 export const images = {}
@@ -80,7 +80,19 @@ function painter(canvas) {
   const magic = effects(c, images)
   const { iron, ship, heel } = machinePainter(c, images, glow)
   function parts(x, kind, y = 288) {
-    cel('props', x - 32, y - 64, 64, 64, kind)
+    const i = [4, 1, 0, 3][kind],
+      size = [70, 93, 64, 34][kind]
+    c.drawImage(
+      images.details,
+      (i % 3) * 224,
+      Math.floor(i / 3) * 224,
+      224,
+      224,
+      round(x - size / 2),
+      round(y - size + 2),
+      size,
+      size,
+    )
   }
   function flames(x, y, t, scale = 1) {
     glow(x, y - 26 * scale, round(62 * scale), '#ff631480')
@@ -102,16 +114,13 @@ function painter(canvas) {
   function scenery(w, cam, ash, gloom) {
     c.save()
     c.imageSmoothingEnabled = false
-    if (gloom < 1) sprite('sky', 0, 0)
-    fx.air(w, ash, gloom)
-    for (const [name, speed] of [
-      ['hills', 0.15],
-      ['woods', 0.38],
-    ]) {
-      let off = round(cam * speed) % 640
-      sprite(name, -off, 0)
-      sprite(name, 640 - off, 0)
+    sprite('valley', -Math.round(cam * 0.073), -23)
+    if (gloom) {
+      c.globalAlpha = gloom
+      sprite('embers', -Math.round(cam * 0.092), -12)
+      c.globalAlpha = 1
     }
+    fx.air(w, ash, gloom)
     if (gloom) {
       c.globalAlpha = gloom
       rect(0, 0, 640, 288, fx.haze[+ash])
@@ -384,13 +393,17 @@ export function renderer(canvas) {
       return
     }
     if (w.inside) {
-      sprite('room', 0, 0)
-      sprite('hearth', 0, 0)
-      flames(75, 271, t, 0.72)
+      sprite('cottage', 0, 0)
+      flames(55, 257, t, 0.44)
       glow(130, 169, 136, '#ffe78562')
       glow(275, 230, 100, '#ffaf4155')
       story('grandfather')
-      c.drawImage(images.room, 438, 225, 60, 15, 438, 225, 60, 15)
+      c.drawImage(images.cottage, 374, 225, 125, 22, 374, 225, 125, 22)
+      for (let i = 0; i < 26; i++) {
+        const dx = sin(i * 12 + t * 0.8) * 56
+        rect(293 + dx, 128 + ((i * 37 + t * 6) % 117), 1, 1, '#fff0ae80')
+      }
+
       story('mother')
       if (s === 6) siege(w)
     } else {
@@ -491,6 +504,17 @@ export function renderer(canvas) {
     if (!w.inside) {
       c.save()
       c.translate(-cam, 0)
+      if (p.state === 'run' || p.state === 'land') {
+        for (let j = 0; j < 6; j++) {
+          const a = (t * 3 + j * 0.17) % 1
+          glow(
+            p.x - p.face * (5 + 27 * a),
+            p.y - 3 - 9 * a,
+            3 + 5 * a,
+            a < 0.5 ? '#ecbb683f' : '#b99c7422',
+          )
+        }
+      }
       drawThrong(c, images, w, true)
       if (s === 9) port.surge(w)
       c.restore()
@@ -520,6 +544,7 @@ export function renderer(canvas) {
       }
     }
     fx.light(w, ash, gloom)
+    if (!w.inside) town.foreground(w, ash)
     // Magic makes its own light, so the red dusk does not tint it.
     c.save()
     c.translate(-cam, 0)

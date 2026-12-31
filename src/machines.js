@@ -42,17 +42,44 @@ export function articulate(g, dt, impact) {
   const traveling = g.vx !== 0,
     stomp = g.stomp ?? 0
   const bounce = sin(PI * unit((f - 0.8) * 5))
+  const breathe = sin(g.anim * 1.65 + g.post * 0.01)
+  const tension =
+    g.state === 'resist'
+      ? 1
+      : g.state === 'alarm'
+        ? 0.8
+        : g.state === 'alert'
+          ? 0.55
+          : 0
+  g.press =
+    (g.press || 0) + (tension - (g.press || 0)) * (1 - Math.exp(-dt * 3))
+  const lunge = g.press
   const root = [
-    -swing * 4 * sin(PI * f) + g.turn * 4,
-    -131 + (traveling ? bounce * 6 : 0) + 2 * sin(g.anim * 2) + stomp * 5,
+    -swing * 6 * sin(PI * f) + g.turn * (6 + 5 * lunge),
+    -131 +
+      (traveling ? bounce * 6 : 0) +
+      3 * breathe +
+      stomp * 5 +
+      12 * lunge +
+      3 * Math.abs(g.turn),
   ]
   g.hip = root
-  const tilt = 0.026 * sin(g.anim * 2) + g.turn * 0.075 - stomp * 0.1
+  const tilt =
+    0.045 * breathe +
+    g.turn * (0.145 + lunge * 0.16) -
+    stomp * 0.1 +
+    (traveling ? 0.056 * sin(PI * phase) : 0.025 * cos(g.anim))
   g.tilt = tilt
   g.chest = rotate(root, tilt, 0, -82)
-  g.neck = rotate(g.chest, tilt, 0, -6)
-  g.head = tilt + g.yaw * 0.26
-  const lens = rotate(g.neck, g.head, g.yaw * 13, -30)
+  // The eyes lead the weighted pivot. Each angle has its own visor anchor.
+  g.profile = g.turn * 0.72 + g.yaw * 0.28
+  const yaw = Math.abs(g.profile),
+    sign = Math.sign(g.profile)
+  const threeQuarter = ease((yaw - 0.13) / 0.3),
+    profile = ease((yaw - 0.57) / 0.29)
+  g.views = [1 - threeQuarter, threeQuarter - profile, profile]
+  g.neck = rotate(root, tilt, sign * (30 * threeQuarter + 19 * profile), -89)
+  const lens = rotate(g.neck, tilt, 4 * g.yaw, 3 * lunge + 2 * breathe)
   g.lens = [g.x + lens[0] * g.scale, g.y + lens[1] * g.scale]
   g.arms = []
   for (const side of [-1, 1]) {
@@ -78,13 +105,30 @@ export function articulate(g, dt, impact) {
     const knee = leg(hip, ankle, side)
     const roll = height > 0.01 ? sin(PI * 2 * footPhase) * 0.19 : 0
     g.feet[side === 1 ? 1 : 0] = { hip, knee, ankle, roll }
-    const shoulder = rotate(g.chest, tilt, side * 49, 13)
+    const shoulder = rotate(
+      g.chest,
+      tilt,
+      side * (51 - 35 * Math.abs(g.turn)),
+      6 + side * 7 * g.turn,
+    )
+    const sweep = sin(PI * phase - 0.7) * side
+    const pulling = g.state === 'resist' ? sin(g.anim * 4.2) : 0
     const a =
-      side * (0.28 + 0.08 * sin(g.anim * 2 - 0.9)) +
-      0.25 * sin(PI * phase - 0.56) +
+      side * (0.23 + 0.08 * sin(g.anim * 1.7 - 0.9) + 0.18 * lunge) -
+      g.turn * 0.41 +
+      (traveling ? 0.55 * sweep : sin(g.anim * 1.24 + side) * 0.15) +
+      pulling * 0.26 +
       stomp * side * 0.49
     const elbow = rotate(shoulder, -a, 0, 55)
-    const hand = rotate(elbow, -a + side * 0.15, 0, 51)
+    const hand = rotate(
+      elbow,
+      -a +
+        side * 0.34 -
+        g.turn * (0.68 + lunge * 0.7) +
+        0.16 * cos(g.anim + side),
+      0,
+      51,
+    )
     g.arms.push({ shoulder, elbow, hand })
     if (side === swing && g.steps < floor(phase + 0.2)) {
       g.steps = floor(phase + 0.2)
@@ -169,7 +213,7 @@ export function machines(w, dt) {
         g.clock += dt
       }
       g.anim += dt
-      follow(g, g.x + sin(a) * 70, dt)
+      follow(g, g.x + 158 + sin(a) * 58, dt)
       articulate(g, dt, impact)
     }
   }
@@ -203,13 +247,13 @@ export function machines(w, dt) {
     articulate(g, dt)
   }
   for (const g of march) {
-    g.vx = 8
+    g.vx = 13 + (g.post % 7)
     g.x += g.vx * dt
     g.clock += dt
     g.anim += dt
     g.state = 'walk'
     g.high = g.x % 380 < 80
-    follow(g, g.x + sin(g.clock) * 140, dt)
+    follow(g, g.x + 182 + sin(g.clock * 0.74) * 84, dt)
     articulate(g, dt, impact)
   }
   if (s === 9 && !w.cut) {
@@ -228,126 +272,120 @@ export function machines(w, dt) {
 }
 
 export function machinePainter(c, images, glow) {
-  // Source regions within the 128 px cells. Avoid rotating transparent margins.
-  const bounds = [
-    [20, 4, 88, 114],
-    [31, 4, 67, 62],
-    [27, 4, 75, 64],
-    [47, 9, 36, 55],
-    [44, 9, 42, 51],
-    [44, 10, 43, 35],
-    [42, 9, 46, 64],
-    [45, 9, 40, 64],
-    [30, 0, 80, 31],
-    [42, 4, 45, 45],
-    [21, 9, 87, 39],
-    [39, 5, 50, 20],
-  ]
-  function part(id, joint, pivot, angle = 0, scale = 1) {
-    c.save()
-    c.translate(...joint)
-    c.rotate(angle)
-    c.scale(scale, scale)
-    const [x, y, w, h] = bounds[id]
+  // Normalized armor cells. The top and bottom pins of each sleeve follow
+  // its two rigid joints, with overlapping end caps covering the pivots.
+  function armor(id, x, y, width, height) {
     c.drawImage(
-      images.engine,
-      (id % 4) * 128 + x,
-      floor(id / 4) * 128 + y,
-      w,
-      h,
-      x - 64,
-      y - pivot,
-      w,
-      h,
+      images.armor,
+      (id % 3) * 224,
+      floor(id / 3) * 224,
+      224,
+      224,
+      x,
+      y,
+      width,
+      height,
     )
-    c.restore()
   }
-  function segment(id, a, b) {
-    part(id, a, 9, atan2(a[0] - b[0], b[1] - a[1]))
-  }
-  // The lower rod disappears inside the cylinder as the knee bends.
-  function piston([x, y], [bx, by], side) {
-    const length = hypot(bx - x, by - y)
+  function segment(id, a, b, width) {
     c.save()
-    c.translate(x, y)
-    c.rotate(atan2(x - bx, by - y))
-    c.translate(17 * side, 0)
-    for (const [width, h, color] of [
-      [8, length, '#231922'],
-      [4, length, '#edbb7a'],
-      [10, 33, '#281d27'],
-      [6, 31, '#a96037'],
-      [2, 31, '#ecc273'],
-    ]) {
-      c.fillStyle = color
-      c.fillRect(-width / 2, 0, width, h)
-    }
+    c.translate(...a)
+    c.rotate(atan2(a[0] - b[0], b[1] - a[1]))
+    armor(id, -width / 2, -9, width, hypot(b[0] - a[0], b[1] - a[1]) + 18)
     c.restore()
   }
-  function limb({ hip, knee, ankle, roll }) {
-    segment(6, hip, knee)
-    segment(7, knee, ankle)
-    const side = Math.sign(hip[0])
-    piston(rotate(hip, 0, 0, 30), rotate(knee, 0, 0, 16), side)
-    part(8, ankle, 11, roll)
-    part(9, knee, 26, 0, 0.84)
+  function limb({ hip, knee, ankle, roll }, side) {
+    segment(3, hip, knee, 79)
+    segment(4, knee, ankle, 73)
+    c.save()
+    c.translate(...ankle)
+    c.rotate(roll)
+    c.scale(side, 1)
+    armor(2, -16, -16, 63, 35)
+    c.restore()
   }
-  // The near leg alone, for people and rooms that end up beneath it.
+  function arm(g, index) {
+    const { shoulder, elbow, hand } = g.arms[index]
+    segment(3, shoulder, elbow, 76)
+    segment(5, elbow, hand, 83)
+    c.save()
+    c.translate(...hand)
+    c.rotate(atan2(elbow[0] - hand[0], hand[1] - elbow[1]) * 0.6)
+    armor(1, -25, -11, 50, 42)
+    c.restore()
+    c.save()
+    c.translate(...shoulder)
+    c.scale(index ? -1 : 1, 1)
+    c.rotate((index ? -1 : 1) * g.tilt + 0.06 * sin(g.anim + index))
+    armor(0, -36, -39, 68, 69)
+    c.restore()
+  }
   function heel(g) {
     if (!g.hip) return
     c.save()
     c.translate(round(g.x), round(g.y))
     c.scale(g.scale, g.scale)
-    limb(g.feet[1])
+    limb(g.feet[1], 1)
     c.restore()
   }
   function iron(g, beam = false, alarm = false) {
     if (!g.hip) return
+    const dir = g.profile >= 0 ? 1 : -1,
+      far = dir > 0 ? 1 : 0
     c.save()
     c.translate(round(g.x), round(g.y))
     c.scale(g.scale, g.scale)
-    if (g.scale <= 1) {
-      c.fillStyle = '#170e2280'
-      c.beginPath()
-      c.ellipse(0, 0, 92, 8, 0, 0, 2 * PI)
-      c.fill()
-      for (const sign of [-1, 1]) {
-        for (let i = 0; i < 4; i++) {
-          const t = (g.anim * 0.65 + i * 0.22 + sign * 0.13 + 1) % 1
-          glow(
-            g.chest[0] + sign * (36 + t * 32),
-            g.chest[1] - 23 - t * 49,
-            8 + 15 * t,
-            '#cab59d33',
-          )
-        }
+    c.fillStyle = '#100d1e88'
+    c.beginPath()
+    c.ellipse(0, 0, 84, 8, 0, 0, 2 * PI)
+    c.fill()
+    for (const side of [-1, 1]) {
+      const vent = rotate(g.hip, g.tilt, side * 24, -128)
+      for (let i = 0; i < 5; i++) {
+        const a = (g.anim * 0.52 + i * 0.2 + side * 0.11 + 1) % 1
+        c.save()
+        c.globalAlpha *= 0.26 * (1 - a)
+        c.drawImage(
+          images.cloud,
+          vent[0] - a * 53 - 10,
+          vent[1] - a * 67,
+          14 + a * 91,
+          12 + a * 40,
+        )
+        c.restore()
       }
     }
-    for (const foot of g.feet) limb(foot)
-    part(10, g.hip, 31, g.tilt)
-    for (const { shoulder, elbow, hand } of g.arms) {
-      segment(3, shoulder, elbow)
-      segment(4, elbow, hand)
-      part(9, elbow, 26, 0, 0.77)
-      part(5, hand, 10)
+    limb(g.feet[far], dir)
+    arm(g, far)
+    limb(g.feet[1 - far], Math.abs(g.turn) > 0.38 ? dir : -dir)
+    c.save()
+    c.translate(...g.hip)
+    c.rotate(g.tilt)
+    c.scale(dir, 1)
+    const alpha = c.globalAlpha
+    for (let i = 0; i < 3; i++) {
+      if (!g.views[i]) continue
+      c.globalAlpha = alpha * Math.min(1, g.views[i] * 1.6)
+      c.drawImage(images.titan, i * 224, 0, 224, 224, -75, -153, 150, 160)
     }
-    part(0, g.chest, 27, g.tilt)
-    for (const { shoulder } of g.arms) part(2, shoulder, 34, g.tilt, 0.87)
-    part(1, g.neck, 59, g.head)
-    c.translate(...g.neck)
-    c.rotate(g.head)
-    c.fillStyle = alarm ? '#fff8bd' : '#ff973c'
-    c.fillRect(g.yaw * 13 - 4, -32, 8, 4)
+    c.restore()
+    arm(g, 1 - far)
     c.restore()
     const [x, y] = g.lens
-    glow(x, y, 18 * g.scale, alarm ? '#ff2816' : '#ff7e2955')
+    glow(x, y, 18 * g.scale, alarm ? '#ff2816' : '#ff7e29ad')
+    c.fillStyle = alarm ? '#ffebae' : '#ffae61'
+    c.fillRect(round(x) - 2, round(y), 4, 2)
     if (beam) {
-      c.fillStyle = alarm ? '#ff3b2a70' : '#ffc06147'
+      const gradient = c.createLinearGradient(x, y, g.target, g.y)
+      gradient.addColorStop(0, alarm ? '#ff412d9c' : '#fff4cb97')
+      gradient.addColorStop(1, alarm ? '#fa282646' : '#efdc9717')
+      c.fillStyle = gradient
       c.beginPath()
       c.moveTo(x, y)
       c.lineTo(g.target - 103, g.y)
       c.lineTo(g.target + 103, g.y)
       c.fill()
+      glow(g.target, g.y, 55, alarm ? '#ee312677' : '#ffcf7c47')
     }
   }
   function ship(a) {
@@ -355,7 +393,7 @@ export function machinePainter(c, images, glow) {
     c.translate(round(a.x), round(a.y))
     c.rotate(a.angle)
     c.scale(a.face * 0.82, 0.82)
-    c.drawImage(images.freighter, -160, -48)
+    c.drawImage(images.vessels, 0, 0, 512, 170, -160, -56, 320, 112)
     c.fillStyle = '#291c24'
     c.fillRect(-140, 12 + round(-31 * cos(a.anim)), 4, round(62 * cos(a.anim)))
     c.fillRect(-45, 43, 90, 9)

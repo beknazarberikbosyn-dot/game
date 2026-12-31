@@ -134,3 +134,31 @@ test('moving into the first stride does not teleport the unloaded foot', () => {
     }
   }
 })
+
+test('patrol beam tracks its sensor while the armored body pivots and the hands swing', () => {
+  const w = new World(7, () => {})
+  const g = w.fleet.guards[0]
+  let left = false,
+    right = false,
+    front = false
+  for (let i = 0; i < 120 * 7; i++) {
+    w.update(tick, {}, {})
+    assert.equal(g.target, g.sensor.target)
+    assert.ok(Math.abs(g.views.reduce((sum, x) => sum + x, 0) - 1) < 1e-6)
+    left ||= g.profile < -0.64 && g.lens[0] < g.x - 40
+    right ||= g.profile > 0.64 && g.lens[0] > g.x + 40
+    front ||= g.views[0] === 1
+    for (const { shoulder, elbow, hand } of g.arms) {
+      assert.ok(
+        Math.abs(
+          Math.hypot(elbow[0] - shoulder[0], elbow[1] - shoulder[1]) - 55,
+        ) < 1e-6,
+      )
+      assert.ok(
+        Math.abs(Math.hypot(elbow[0] - hand[0], elbow[1] - hand[1]) - 51) <
+          1e-6,
+      )
+    }
+  }
+  assert.ok(left && front && right)
+})

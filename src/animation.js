@@ -1,3 +1,4 @@
+import { figure, cel } from './figure.js'
 // Character joints are local to the feet. Positive X points towards the nose.
 export const types = [
   'flock',
@@ -15,21 +16,9 @@ export const types = [
   'warden',
   'weaver',
 ]
-const palettes = [
-  ['166956', '51a76b', 1, 1],
-  ['972f41', 'f3bb85', 1.26, 1.06],
-  ['484868', '90a5ac', 1.19, 1.18],
-  ['7e3927', 'c48042', 1.27, 1.28],
-  ['365477', '83b5ce', 0.83, 0.88],
-  ['1c4847', '7bbd72', 1.45, 1.05],
-  ['6e4324', 'c58b41', 1.2, 1.12],
-  ['843036', 'e7aa58', 1.11, 1.32],
-  ['405774', '92b0bf', 0.78, 0.9],
-  ['473642', '99604c', 1.35, 1.38],
-  ['744754', 'e0b990', 1.08, 0.98],
-  ['214552', '6da291', 1.32, 0.93],
-  ['343153', '68a67e', 1.37, 1.17],
-  ['994032', 'f6c270', 1.19, 1],
+const heights = [
+  1, 1.26, 1.19, 1.27, 0.83, 1.45, 1.2, 1.11, 0.78, 1.35, 1.08, 1.32, 1.37,
+  1.19,
 ]
 export function entity(
   id,
@@ -58,15 +47,7 @@ export function entity(
 export function actor(id, kind, x, y) {
   const type = types.indexOf(kind)
   return {
-    ...entity(
-      id,
-      x,
-      y,
-      16,
-      Math.round(palettes[type][2] * 42),
-      'ground',
-      'talk',
-    ),
+    ...entity(id, x, y, 16, Math.round(heights[type] * 42), 'ground', 'talk'),
     type,
     face: 1,
     emotion: 'neutral',
@@ -321,145 +302,32 @@ export function directPlayer(w, dt) {
 
 export function drawActor(c, img, a, item) {
   if (!a.active || a.pose.step === undefined) return
-  const i = a.type,
-    [cloth, trim, h, wide] = palettes[i],
-    q = a.pose,
-    t = a.age
-  const ink = '23192a',
-    skin = 'ffb779'
-  const box = (x, y, w, b, color) => {
-    c.fillStyle = '#' + color
-    c.fillRect(round(x), round(y), w, b)
-  }
-  const stroke = (color, size, ...points) => {
-    c.beginPath()
-    for (let j = 0; j < points.length; j += 2)
-      c.lineTo(round(points[j]), round(points[j + 1]))
-    c.strokeStyle = '#' + color
-    c.lineWidth = size
-    c.stroke()
-  }
+  const q = a.pose,
+    state = a.state
+  const scale = a.height / 71
   c.save()
   c.translate(round(a.x), round(a.y))
   c.scale(a.face, 1)
-  c.lineCap = c.lineJoin = 'round'
   if (q.back) {
     c.translate(0, round(sin(q.back) * 9))
     c.rotate(q.back)
   }
-  const hip = round(-13 * h + q.squat * 0.68 - q.lift),
-    chest = round(hip - 13 * h + q.squat * 0.32)
-  const neck = round(q.lean),
-    belt = round(7 * wide),
-    skirt = [1, 4, 5, 10, 12, 13].includes(i)
-  for (const side of [1, -1]) {
-    const foot = q.step * side,
-      y = -3 - Math.max(0, q.heel * side) - q.knee * (side > 0 ? 1 : 0.2)
-    const knee = foot * 0.45 + q.squat * 0.38 + q.knee + abs(q.heel) * 0.48
-    const leg = [2 * side, hip, knee, (hip + y) / 2, foot, y]
-    stroke(ink, 7, ...leg)
-    stroke(side === 1 ? '382339' : '583641', 4, ...leg)
-    stroke(ink, 5, foot - 1, y, foot + 3, y)
-    stroke('a45430', 2, foot, y - 1, foot + 3, y - 1)
-  }
-  const arm = (side) => {
-    const dx = neck - 3 * side,
-      dy = chest + 4
-    const held = item && side === 1
-    const hand =
-      dx - q.swing * side * (held ? 0.18 : 1) + (held ? 11 : q.reach) + 2
-    const y = dy + 10 * h - (held ? 5 : q.raise) - abs(q.swing) * 0.35
-    const arm = [dx, dy, dx + (hand - dx) * 0.4 - 2, (y + dy) / 2 + 3, hand, y]
-    stroke(ink, 7, ...arm)
-    stroke(side === 1 ? cloth : '412736', 5, ...arm)
-    stroke(side === 1 ? trim : cloth, 2, ...arm)
-    box(hand - 2, y - 2, 5, 5, ink)
-    box(hand - 1, y - 2, 4, 4, skin)
-    if (held) {
-      if (item === 'jar') {
-        box(hand, y - 5, 3, 3, '72382d')
-        box(hand - 2, y - 3, 7, 8, ink)
-        box(hand - 1, y - 2, 5, 6, '65c3ae')
-        box(hand, y - 2, 1, 4, 'ffebb5')
-      }
-      if (item === 'bucket' || item === 'basket') {
-        stroke('482e26', 2, hand - 5, y + 5, hand, y, hand + 6, y + 5)
-        box(hand - 6, y + 4, 13, 9, '713729')
-        for (let j of [5, 10]) box(hand - 6, y + j, 13, 2, 'dba252')
-        if (item === 'basket')
-          for (let j of [-4, 0, 3]) box(hand + j, y + 2, 3, 3, 'ed7c36')
-      }
-      if (item === 'letter') {
-        box(hand, y - 4, 10, 7, 'ffdf92')
-        box(hand + 4, y - 1, 3, 3, 'b14432')
-      }
-      if (item === 'hoe') {
-        stroke('85442d', 3, hand + 4, -3, hand - 5, y - 9)
-        stroke('443641', 4, hand + 2, -3, hand + 9, -3)
-      }
-    }
-  }
-  arm(-1)
-  const hem = skirt ? -5 : hip + 4
-  for (let y = chest; y < hem; y++) {
-    const r = (y - chest) / (hem - chest),
-      x = round(neck * (1 - r)),
-      b = belt - 2 + round(r * (skirt ? 5 : 3))
-    box(x - b, y, b * 2, 1, ink)
-    box(x - b + 1, y, b * 2 - 2, 1, cloth)
-    box(x + 1, y, b - 3, 1, trim)
-  }
-  box(-belt, hem - 3, belt * 2, 1, 'facb74')
-  box(-belt, hip - 3, belt * 2, 3, '4a2630')
-  box(2, hip - 3, 3, 3, 'f5bf66')
-  if (i === 11 || i === 9) {
-    box(neck - 11, chest + 1, 7, 13, '44262b')
-    box(neck - 10, chest + 2, 5, 9, 'a15c36')
-  }
-  if (i === 0) {
-    for (let j = 0; j < 17; j++) {
-      const y =
-        chest +
-        1 +
-        j * (0.49 - q.flutter * 0.7) +
-        sin(t * (5 + q.flutter * 9) - j * 0.31) * j * 0.15
-      box(neck - 6 - j, y, 2, 5, 'a32032')
-      box(neck - 6 - j, y, 2, 2, 'fb5835')
-    }
-    box(neck - 7, chest, 15, 4, 'd53531')
-    box(neck - 6, chest, 14, 1, 'ff9653')
-  }
-  c.save()
-  c.translate(neck + round(q.turn), chest + round(q.head) - 1)
-  c.drawImage(img.profiles, i * 32, 0, 32, 32, -16, -26, 32, 32)
-  const e = a.emotion,
-    blink = (t + i * 0.37) % 3.67 < 0.12
-  const sad = ['sad', 'worry', 'cry', 'pain'].includes(e),
-    alarm = ['fear', 'surprise'].includes(e)
-  const eyeY = -8 + (q.head > 1 ? 1 : 0)
-  box(3, eyeY, 4, alarm ? 5 : 4, 'ffe4b3')
-  box(4 + round(q.turn / 2), eyeY, 2, 4, ink)
-  box(5, eyeY, 1, 1, 'fff4cd')
-  if (blink || e === 'pain' || e === 'cry' || a.state === 'down') {
-    box(3, eyeY, 4, 5, 'f3a66b')
-    box(3, eyeY + 2, 4, 1, ink)
-  }
-  stroke(
-    ink,
-    1,
-    2,
-    eyeY - (alarm ? 3 : 1) + (sad ? 2 : 0),
-    6,
-    eyeY - (sad ? 2 : e === 'angry' ? 0 : alarm ? 3 : 1),
-  )
-  const open =
-    (a.speaking || a.state === 'talk' || a.state === 'bedTalk') &&
-    sin(t * 21) > -0.3
-  box(5, -3, 3, open || alarm ? 2 : 1, '592737')
-  if (sad) box(4, -2, 1, 1, ink)
-  if (e === 'smile') box(4, -4, 2, 1, ink)
-  if (e === 'cry') box(3, -4 + (Math.floor(t * 6) % 7), 2, 3, '8de0e4')
-  c.restore()
-  arm(1)
+  c.scale(scale, scale)
+  if (
+    !a.type &&
+    !item &&
+    ['run', 'walk', 'jump', 'fall', 'land'].includes(state)
+  ) {
+    const moving = state === 'run' || state === 'walk'
+    cel(
+      c,
+      img,
+      0,
+      state,
+      moving
+        ? (a.phase / (2 * PI)) % 1
+        : a.stateTime / (state === 'land' ? 0.16 : 0.36),
+    )
+  } else figure(c, a.type, state, a.age, a.phase, q, item, a.emotion)
   c.restore()
 }

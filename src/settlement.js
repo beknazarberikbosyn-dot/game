@@ -9,7 +9,7 @@ export const harbor = {
   ship: 2476,
   shore: 3240,
 }
-// Middle distance ridge. tools/district.py builds the houses on the same line.
+// Shared baseline for the middle distance.
 export const ridge = (x) => 246 + 9 * sin(x / 171) + 5 * sin(x / 57 + 2)
 // Keep the checkpoint landings flat. The downslope meets the wooden pier.
 export function street(x) {
@@ -23,7 +23,7 @@ export function street(x) {
     8 * ease((x - 1410) / 135)
   )
 }
-// Landmarks use the taller cells of landmarks.png, their numbers follow the houses.
+// Keep the landmark identifiers stable across the intact and burned sets.
 const TOWER = 10,
   MILL = 11,
   CHAPEL = 12,
@@ -68,32 +68,75 @@ export function settlement(stage) {
 }
 export function architecture(ctx) {
   const { c, images, rect, sprite, cel, path, glow, flames, parts } = ctx
-  function facade(type, x, y, size, damage = 0) {
-    if (type >= TOWER) {
-      c.drawImage(
-        images.landmarks,
-        (type - TOWER) * 192,
-        damage ? 288 : 0,
-        192,
-        288,
-        round(x - size / 2),
-        round(y - size * 1.5),
-        size,
-        round(size * 1.5),
-      )
-      return
-    }
+
+  // Hand-separated cutouts share a bottom-centred pivot, including rubble.
+  function prop(page, id, x, y, n, stretch = 1, flip = false) {
+    c.save()
+    c.translate(round(x), round(y))
+    if (flip) c.scale(-1, 1)
     c.drawImage(
-      images.street,
-      type * 192,
-      damage * 192,
-      192,
-      192,
-      round(x - size / 2),
-      round(y - size),
-      size,
-      size,
+      images[page],
+      (id % 3) * 224,
+      Math.floor(id / 3) * 224,
+      224,
+      224,
+      -round(n / 2),
+      -round(n * stretch),
+      round(n),
+      round(n * stretch),
     )
+    c.restore()
+  }
+  function facade(type, x, y, n, damage = 0) {
+    if (type === LIGHTHOUSE) return prop('ashes', 5, x, y, n * 1.14)
+    if (damage) {
+      const id =
+        type === MILL
+          ? 3
+          : type === TOWER || type === CHAPEL
+            ? 1
+            : type === WAREHOUSE || type === 4
+              ? 4
+              : type === GATE
+                ? 2
+                : 0
+      return prop(
+        'ashes',
+        id,
+        x,
+        y,
+        n,
+        type >= TOWER ? 1.12 : damage === 2 ? 0.63 : 0.94,
+        x % 3 === 0,
+      )
+    }
+    if (type === GATE) return prop('details', 5, x, y, n)
+    const id =
+      type === MILL
+        ? 0
+        : type === CHAPEL
+          ? 4
+          : type === TOWER
+            ? 2
+            : ([1, 3, 3, 1, 1, 3, 1][type] ?? 1)
+    const h =
+      type === MILL
+        ? 1.09
+        : type === TOWER
+          ? 1.22
+          : type === GRANARY
+            ? 0.76
+            : type === 3
+              ? 1.02
+              : type === 5
+                ? 0.75
+                : 0.91
+    if (type === 1 || type === 3) prop('commons', 3, x, y, n, h, type === 1)
+    else if (type === 5) prop('commons', 1, x, y, n, 0.96)
+    else prop('hamlet', id, x, y, n, h)
+    if (type === 2) prop('details', 1, x - 39, y, 86)
+    if (type === 5) prop('details', 2, x + 58, y, 68)
+    if (type === 3) prop('commons', 5, x + 99, y, 67)
   }
   // Canvas sails around a windmill hub. A burnt mill keeps two bare arms.
   function sails(x, y, size, t, burnt) {
@@ -107,12 +150,18 @@ export function architecture(ctx) {
       c.fillStyle = burnt ? '#2c1b26' : '#3a2230'
       c.fillRect(-2, -86, 4, 86)
       if (!burnt) {
-        c.fillStyle = '#f1dcae'
+        c.fillStyle = '#c2a574'
         c.fillRect(2, -82, 17, 60)
-        c.fillStyle = '#c99767'
+        c.fillStyle = '#846343'
         c.fillRect(16, -82, 3, 60)
       }
-      c.fillStyle = burnt ? '#2c1b26' : '#8a5a3f'
+      if (!burnt) {
+        for (let k = 0; k < 5; k++) {
+          c.fillStyle = k % 2 ? '#72503980' : '#ffe4ad90'
+          c.fillRect(2 + k * 3, -82, 2, 60)
+        }
+      }
+      c.fillStyle = burnt ? '#2c1b26' : '#664235'
       for (let y = -82; y < -20; y += 12) c.fillRect(2, y, burnt ? 9 : 17, 2)
     }
     c.fillStyle = '#3a2230'
@@ -124,18 +173,26 @@ export function architecture(ctx) {
   function back(w, ash) {
     const { cam, time: t } = w
     const burning = ash || w.stage === 6 || w.invasion > 5
-    sprite(ash ? 'skyline-ash' : 'skyline', -cam * 0.29, 0)
-    if (!ash)
-      for (const [x, y] of [
-        [184, 187],
-        [1014, 187],
-        [1304, 192],
-        [1364, 178],
-      ])
-        farSails(x - cam * 0.29, y, t + x)
-    const off = round(cam * 0.64)
-    sprite(ash ? 'quarter-ash' : 'quarter', -off, 0)
-    sails(244 - off, 157, 0.56, t * 0.6 * (w.wind ?? 1) ** 0.3, ash)
+
+    const off = round(cam * 0.61)
+    c.save()
+    for (let i = 0; i < 31; i++) {
+      const x = 64 + i * 91 - off
+      if (x < -115 || x > 755) continue
+      const y = ridge(x + off) + 9
+      c.globalAlpha = ash ? 0.56 : 0.72
+      const h = 84 + ((i * 31) % 53)
+      prop(
+        ash ? 'ashes' : 'hamlet',
+        ash ? [2, 4, 0, 1][i % 4] : [5, 1, 2, 5, 4, 3, 5][i % 7],
+        x,
+        y,
+        h,
+        1,
+        i % 2,
+      )
+    }
+    c.restore()
     if (!burning) return
     // Fires stand on the ridge, never in the sky between two roofs.
     for (let i = 0; i < 26; i++) {
@@ -146,20 +203,6 @@ export function architecture(ctx) {
         flames(x - off, ridge(x) + 3, t + i * 0.37, (0.42 + (i % 3) * 0.13) * k)
     }
   }
-  function farSails(x, y, t) {
-    if (x < -20 || x > 660) return
-    for (let i = 0; i < 4; i++) {
-      const a = t * 0.7 + (i * Math.PI) / 2
-      path(
-        [
-          [x, y],
-          [x + sin(a) * 19, y - Math.cos(a) * 19],
-        ],
-        '#5d959c',
-        3,
-      )
-    }
-  }
   function houses(w, ash) {
     const { cam, time: t } = w
     const scorched = ash || w.cut === 'escape'
@@ -167,66 +210,27 @@ export function architecture(ctx) {
       22, 193, 433, 738, 917, 1112, 1170, 1435, 1730, 1980, 2160, 3420, 3530,
     ]) {
       if (abs(x - cam - 320) > 444 || (!ash && x > 1500)) continue
-      const h = 142 + (x % 71),
-        y = street(x),
-        a = round(x - h * 0.42)
-      if (scorched) {
-        // Whole charred trees, rooted a few pixels below the soil line.
-        const width = round(h * 0.94)
-        c.drawImage(
-          images.burnt,
-          (x % 3) * 160,
+
+      const h = 146 + (x % 95),
+        y = street(x)
+      const gust = sin(t * 1.4 + x) * 0.012 * (w.wind ?? 1)
+      c.save()
+      c.translate(x, y + 4)
+      c.rotate(gust)
+      if (!scorched && x % 5 !== 2)
+        prop('commons', x % 4 === 1 ? 0 : 2, 0, 0, h, 1.02, x % 2)
+      else
+        prop(
+          scorched ? 'ashes' : 'hamlet',
+          scorched ? 2 : 5,
           0,
-          160,
-          192,
-          round(x - width / 2),
-          round(y - width * 1.2 + 5),
-          width,
-          round(width * 1.2),
+          0,
+          h,
+          1.07,
+          x % 2,
         )
-        if (x % 2) flames(x - 4, y + 3, t + x, 0.52)
-        for (let i = 0; i < 3; i++) {
-          const v = (t * 0.33 + i / 3 + x * 0.17) % 1
-          rect(
-            x + sin(x + i * 4) * 34 + v * 18,
-            y - 66 - v * 62,
-            2,
-            2,
-            '#ff9b48',
-          )
-        }
-        continue
-      }
-      const gust = sin(t * 1.6 + x) * (w.wind ?? 1)
-      c.drawImage(
-        images.tree,
-        0,
-        108,
-        160,
-        84,
-        a,
-        round(y - h * 0.45),
-        round(h * 0.84),
-        round(h * 0.45),
-      )
-      c.drawImage(
-        images.tree,
-        0,
-        0,
-        160,
-        116,
-        a + round(gust),
-        round(y - h),
-        round(h * 0.84),
-        round(h * 0.61),
-      )
-      sprite(
-        'leaves',
-        a + 2 * gust,
-        y - h * 0.76,
-        round(h * 0.67),
-        round(h * 0.78),
-      )
+      c.restore()
+      if (scorched && x % 2) flames(x, y, t + x, 0.55)
     }
     // Landmarks stand one row behind the houses.
     for (const a of [...w.town.buildings].sort((a, b) => b.type - a.type)) {
@@ -234,7 +238,30 @@ export function architecture(ctx) {
       const { x, y, width: n, type, damage } = a
       facade(type, x, y + (type >= TOWER ? 3 : 0), n, damage)
       if (type === MILL)
-        sails(x, y + 3 - n * 0.95, n / 192, t * 0.5 + 0.4, damage > 0)
+        sails(
+          x,
+          y + 3 - n * (damage ? 0.86 : 0.8),
+          n / 205,
+          t * 0.5 + 0.4,
+          damage > 0,
+        )
+      if (!damage && type === TOWER) {
+        c.save()
+        c.translate(x - 1, y - n * 1.18)
+        c.rotate(sin(t * 3 + x) * 0.09)
+        path(
+          [
+            [0, 0],
+            [10, 1],
+            [19, sin(t * 5) * 2],
+            [16, 6],
+            [6, 5],
+            [0, 7],
+          ],
+          '#913536',
+        )
+        c.restore()
+      }
       if (type === LIGHTHOUSE) {
         glow(x, y - n * 1.13, 92, '#ffdf9155')
         glow(x, y - n * 1.13, 26, '#fff3c0aa')
@@ -250,7 +277,7 @@ export function architecture(ctx) {
       }
     }
     if (!ash) {
-      parts(645, 1)
+      prop('commons', 5, 633, street(633), 80)
       for (const x of [56, 120, 184, 297, 749, 929, 1120, 1184, 1393, 1457])
         parts(x, 2, street(x))
       for (const x of [23, 155, 290, 442, 741, 933, 1071, 1160, 1380, 1480])
@@ -292,19 +319,8 @@ export function architecture(ctx) {
           }
         }
       }
-      for (let x = 265; x < 350; x += 14) {
-        const y = street(x)
-        path(
-          [
-            [x - 6, y - 20],
-            [x, y - 4],
-            [x + 5, y - 26],
-          ],
-          '#619b35',
-          3,
-        )
-        rect(x - 4, y - 9, 8, 6, '#db6924')
-      }
+      for (let x = 267; x < 348; x += 24)
+        prop('details', 3, x + sin(t * 2 + x), street(x), 29 + (x % 9))
     }
   }
   function ground(w, ash) {
@@ -342,7 +358,17 @@ export function architecture(ctx) {
         continue
       }
       const y = ash ? 288 : round(street(x + 4))
-      c.drawImage(images.earth, ((x % 256) + 256) % 256, 0, 8, 96, x, y, 8, 96)
+      c.drawImage(
+        images.terrain,
+        ((x % 640) + 640) % 640,
+        ash ? 100 : 0,
+        8,
+        100,
+        x,
+        y,
+        8,
+        100,
+      )
       if (!ash && (x < 460 || x > 1330 || x % 88 < 48)) {
         for (let i = 0; i < 3; i++) {
           const h = sin(x * 6 + i) * 4 + 7
@@ -351,7 +377,7 @@ export function architecture(ctx) {
               [x + i * 2, y],
               [x + sin(t * 3 + x + i) * (w.wind ?? 1) * 2 + i * 2, y - h],
             ],
-            i === 1 ? '#acc342' : '#537e31',
+            i === 1 ? '#b6ab56' : '#50602b',
             2,
           )
           if (!i && x % 40 === 0)
@@ -359,9 +385,41 @@ export function architecture(ctx) {
         }
       }
     }
-    for (const [a, y, b] of w.walls)
-      for (let x = a; x < a + b; x += 16)
-        for (let j = y; j < 288; j += 16) cel('tiles', x, j, 16, 16, 2, +ash)
+    for (const [a, y, b] of w.walls) {
+      const h = 288 - y
+      const tile = ash ? images.details : images.commons
+      c.drawImage(tile, 224, 224 + 131, 224, 93, a - 2, y - 3, b + 4, h + 4)
+      rect(a, y, b, 1, ash ? '#dc9352a9' : '#ffe8a7b2')
+    }
   }
-  return { back, houses, ground }
+  function foreground(w, ash) {
+    c.save()
+    const offset = round(w.cam * 1.18)
+    for (let i = 0; i < 29; i++) {
+      let x = i * 158 - offset
+      if (x < -120 || x > 760) continue
+      if ((ash && i > 16 && i < 25) || (!ash && i > 11)) continue
+      c.save()
+      c.translate(x, 378 + (i % 3) * 14)
+      c.rotate(sin(i + w.time * 1.57) * 0.022)
+      c.globalAlpha = 0.83
+      prop(
+        'details',
+        ash ? 4 : i % 4 === 0 ? 0 : 3,
+        0,
+        0,
+        104 + (i % 5) * 8,
+        0.64,
+        i % 2,
+      )
+      c.restore()
+    }
+    const g = c.createLinearGradient(0, 298, 0, 360)
+    g.addColorStop(0, '#090d2000')
+    g.addColorStop(1, '#070a1ae0')
+    c.fillStyle = g
+    c.fillRect(0, 298, 640, 62)
+    c.restore()
+  }
+  return { back, houses, ground, foreground }
 }
