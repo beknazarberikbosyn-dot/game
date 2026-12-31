@@ -1,3 +1,4 @@
+import { smoke } from './horizon.js'
 import { entity } from './animation.js'
 import { ease } from './machines.js'
 const { abs, round, sin } = Math
@@ -37,7 +38,7 @@ export function settlement(stage) {
     [594, 1, 132],
     [820, 2, 192],
     [1020, 5, 173],
-    [1280, 3, 192],
+    [1280, 3, 238],
     [1460, 6, 127],
     [1610, 4, 207],
     [1790, 5, 180],
@@ -236,7 +237,21 @@ export function architecture(ctx) {
     for (const a of [...w.town.buildings].sort((a, b) => b.type - a.type)) {
       if (abs(a.x - cam - 320) > 445 || (!ash && a.x > 1500)) continue
       const { x, y, width: n, type, damage } = a
-      facade(type, x, y + (type >= TOWER ? 3 : 0), n, damage)
+      // Stone plinths meet the yard even where the slope cuts the sprite.
+      rect(x - n * 0.37, y - 15, n * 0.74, 18, '#413134')
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 10; j++)
+          rect(
+            x - n * 0.36 + j * n * 0.07 + (i % 2) * 4,
+            y - 13 + i * 5,
+            n * 0.07 - 1,
+            4,
+            (j + i) % 2 ? '#766052' : '#866952',
+          )
+      facade(type, x, y + (type === 3 ? 15 : 8), n, damage)
+      if (!damage && type === 3) smoke(c, x - 53, y - n * 0.78, t, 0.83)
+      if (!damage && type === 5) smoke(c, x - 13, y - n * 0.74, t, 0.72)
+      if (!damage && type === 3) door(1311, street(1311) - 6, 52, w)
       if (type === MILL)
         sails(
           x,
@@ -323,6 +338,67 @@ export function architecture(ctx) {
         prop('details', 3, x + sin(t * 2 + x), street(x), 29 + (x % 9))
     }
   }
+  function door(x, y, h, w) {
+    const u = w.cut === 'door' ? w.elapsed : 0
+    const open = ease((u - 0.2) / 0.35) * (1 - ease((u - 1.05) / 0.45))
+    if (!open) return
+    const width = Math.round(h * 0.56)
+    const l = x - Math.floor(width / 2)
+    rect(l - 3, y - h - 3, width + 6, h + 3, '#34202a')
+    rect(l, y - h, width, h, '#130f1b')
+    const panel = round(width * (1 - open))
+    if (panel && h > 100) {
+      c.drawImage(images.cottage, 554, 124, 72, 137, l, y - h, panel, h)
+    } else if (panel) {
+      rect(l, y - h, panel, h, '#683828')
+      for (let i = 0; i < panel; i += 5) rect(l + i, y - h, 1, h, '#a26338')
+      for (const a of [0.1, 0.86]) rect(l, y - h + h * a, panel, 3, '#392331')
+      rect(l + panel - 3, y - h * 0.44, 3, 4, '#ffc463')
+    }
+    rect(l - 3, y, width + 6, 3, '#aa8561')
+    rect(l - 6, y + 3, width + 12, 3, '#533737')
+  }
+  const roads = []
+  function roadTexture(ash) {
+    const tile = document.createElement('canvas')
+    tile.width = 640
+    tile.height = 193
+    const c = tile.getContext('2d')
+    const rect = (x, y, w, h, color) => {
+      c.fillStyle = color
+      c.fillRect(x, y, w, h)
+    }
+    for (let x = 0; x < 640; x += 8) {
+      const y = 5
+      // A walkable plane with a rear verge and a lip in front.
+      rect(x, y - 5, 8, 96, ash ? '#4e3740' : '#ad774c')
+      rect(x, y - 5, 8, 5, ash ? '#302535' : '#5b552c')
+      rect(x, y, 8, 5, ash ? '#382b34' : '#825332')
+      for (let j = 0; j < 12; j++) {
+        const b = sin(x * 1.46 + j * 9.5)
+        const sy = y + 6 + j * 7
+        const col = ash
+          ? ['#61434a', '#533942', '#463441']
+          : ['#c48b55', '#cf995c', '#b78050']
+        rect(x, sy, 8, 7, col[1 + round(b)])
+        if ((x / 8 + j) % 3 !== 0)
+          rect(x, sy + 1, 8, 1, ash ? '#825548' : '#dda864')
+        if (b > 0.76) rect(x + 3, sy + 4, 4, 1, ash ? '#332433' : '#a36848')
+      }
+      c.drawImage(
+        images.terrain,
+        ((x % 640) + 640) % 640,
+        ash ? 100 : 0,
+        8,
+        100,
+        x,
+        y + 88,
+        8,
+        100,
+      )
+    }
+    return tile
+  }
   function ground(w, ash) {
     const { cam, time: t, stage: s } = w
     const river = ash ? harbor.quay : 1552,
@@ -358,33 +434,29 @@ export function architecture(ctx) {
         continue
       }
       const y = ash ? 288 : round(street(x + 4))
-      c.drawImage(
-        images.terrain,
-        ((x % 640) + 640) % 640,
-        ash ? 100 : 0,
-        8,
-        100,
-        x,
-        y,
-        8,
-        100,
-      )
-      if (!ash && (x < 460 || x > 1330 || x % 88 < 48)) {
-        for (let i = 0; i < 3; i++) {
-          const h = sin(x * 6 + i) * 4 + 7
+      // One strip per column of the tile, even when the road slopes.
+      const road = (roads[+ash] ??= roadTexture(ash))
+      c.drawImage(road, ((x % 640) + 640) % 640, 0, 8, 193, x, y - 5, 8, 193)
+      if (!ash)
+        for (let i = 0; i < 2; i++) {
+          const h = 5 + sin(x + i * 5) * 4
+          const base = i ? y + 88 : y
           path(
             [
-              [x + i * 2, y],
-              [x + sin(t * 3 + x + i) * (w.wind ?? 1) * 2 + i * 2, y - h],
+              [x, base],
+              [x + sin(t * 3 + x) * 3, base - h],
             ],
-            i === 1 ? '#b6ab56' : '#50602b',
+            i ? '#899b31' : '#8c9a42',
             2,
           )
-          if (!i && x % 40 === 0)
-            rect(x, y - h, 3, 3, x % 80 ? '#fff2b2' : '#ff8854')
         }
-      }
     }
+    c.save()
+    c.translate(0, 42)
+    obstacles(w, ash)
+    c.restore()
+  }
+  function obstacles(w, ash) {
     for (const [a, y, b] of w.walls) {
       const h = 288 - y
       const tile = ash ? images.details : images.commons
@@ -421,5 +493,5 @@ export function architecture(ctx) {
     c.fillRect(0, 298, 640, 62)
     c.restore()
   }
-  return { back, houses, ground, foreground }
+  return { obstacles, door, back, houses, ground, foreground }
 }

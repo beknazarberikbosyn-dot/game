@@ -42,6 +42,12 @@ with sync_playwright() as api:
      w.kills=12
      w.lesson=-1
      w.spawn()
+     if(move==='platform'){
+       w.inside=false
+       w.p.x=861
+       rail(document.querySelector('canvas'),w,images,0)
+       return
+     }
      w.foes[0].x=179
      w.foes[1].x=310
      w.p.x=move===4?430:366
@@ -103,6 +109,7 @@ with sync_playwright() as api:
         "depot": [12, 16, None],
         "passport": [12, 31, None],
         "draw": [13, 0, None],
+        "platform": [13, 0, "platform"],
         "counter": [13, 0.41, 0],
         "catch": [13, 0.58, 2],
         "slam": [13, 1.08, 2],

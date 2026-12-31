@@ -1,3 +1,4 @@
+import { plate } from './iron.js'
 import { entity } from './animation.js'
 const { sin, cos, atan2, PI, floor, round, hypot } = Math
 const unit = (t) => Math.min(1, Math.max(0, t))
@@ -162,7 +163,14 @@ export function fleet() {
   const crusher = giant('crusher', 1180, 288, 4)
   // Waist-deep behind the steamer, wading towards the pier.
   const ford = giant('ford', 2752, 334, 0.91)
-  return { ships, guards, march, crusher, ford }
+  return {
+    ships,
+    guards,
+    march,
+    crusher,
+    ford,
+    hunter: giant('quayWatch', 2145, 288),
+  }
 }
 // The bound giant tears loose, steps over the roots and brings its foot down.
 export const treadmark = 1608
@@ -180,6 +188,58 @@ export function trample(w, g) {
       w.struggle * 30 + 76 * ease((u - end + 1.65) / 0.6) * (1 - fall),
     ],
   ]
+}
+// A patrol pins a fleeing runner in its light, then commits to the step.
+// Only the landing footprint registers a hit, never the light itself.
+function hunt(w, g, dt) {
+  if (w.cut) {
+    g.hunt = null
+    g.plant = null
+    return
+  }
+  g.rest = Math.max(0, (g.rest || 0) - dt)
+  if (!g.hunt && !g.rest) {
+    const a = w.crowd.list.find(
+      (a) =>
+        a.active &&
+        !a.struck &&
+        !a.pinned &&
+        a.type !== 8 &&
+        a.type !== 4 &&
+        a.y >= 274 &&
+        Math.abs(a.x - g.x) < 65,
+    )
+    if (a) {
+      a.pinned = true
+      g.hunt = { a, age: 0, x: a.x, side: a.x < g.x ? -1 : 1 }
+    }
+  }
+  const h = g.hunt
+  if (!h) return
+  const t = (h.age += dt)
+  const step = ease((t - 0.18) / 0.6) * (1 - ease((t - 1.26) / 0.62))
+  const lift =
+    62 * ease((t - 0.12) / 0.56) * (1 - ease((t - 0.73) / 0.19)) +
+    26 * Math.sin(Math.PI * ease((t - 1.26) / 0.62))
+  g.plant = [-1, 1].map((side) => {
+    const x = g.x + 25 * side
+    return side === h.side ? [x + (h.x - x) * step, lift] : [x, 0]
+  })
+  if (t >= 0.92 && !h.hit) {
+    h.hit = true
+    w.strike(h.x, 288, 0.85)
+    for (const a of w.crowd.list)
+      if (a.active && Math.abs(a.x - h.x) < 20 && Math.abs(a.y - 288) < 15) {
+        a.struck = true
+        a.pinned = false
+      }
+  }
+  if (t > 1.9) {
+    h.a.pinned = false
+    g.plant = null
+    g.hunt = null
+    g.rest = 5.4
+  }
 }
 export function machines(w, dt) {
   const { ships, guards, march, crusher, ford } = w.fleet
@@ -226,7 +286,15 @@ export function machines(w, dt) {
     articulate(crusher, dt)
   }
   if (s < 7) return
+  if (s === 9) {
+    const g = w.fleet.hunter
+    g.anim += dt
+    hunt(w, g, dt)
+    follow(g, g.hunt?.x ?? g.x + sin(w.time) * 190, dt)
+    articulate(g, dt)
+  }
   for (const g of guards) {
+    if (s === 7) hunt(w, g, dt)
     const engaged = s === 7 && !w.cut && g.sensor.state !== 'patrol'
     const trapped = w.cut === 'mages' && g.post === 1410
     g.anim += dt
@@ -243,7 +311,9 @@ export function machines(w, dt) {
       : engaged
         ? g.sensor.target
         : g.x + sin(w.time * 1.25 + g.post) * 230
-    follow(g, target, dt)
+    const look = g.hunt && g.sensor.state === 'patrol' ? g.hunt.x : target
+    if (s === 7 && !w.cut) g.sensor.target = look
+    follow(g, look, dt)
     articulate(g, dt)
   }
   for (const g of march) {
@@ -275,17 +345,7 @@ export function machinePainter(c, images, glow) {
   // Normalized armor cells. The top and bottom pins of each sleeve follow
   // its two rigid joints, with overlapping end caps covering the pivots.
   function armor(id, x, y, width, height) {
-    c.drawImage(
-      images.armor,
-      (id % 3) * 224,
-      floor(id / 3) * 224,
-      224,
-      224,
-      x,
-      y,
-      width,
-      height,
-    )
+    c.drawImage(plate(id), x, y, width, height)
   }
   function segment(id, a, b, width) {
     c.save()
@@ -320,12 +380,12 @@ export function machinePainter(c, images, glow) {
     armor(0, -36, -39, 68, 69)
     c.restore()
   }
-  function heel(g) {
+  function heel(g, side = 1) {
     if (!g.hip) return
     c.save()
     c.translate(round(g.x), round(g.y))
     c.scale(g.scale, g.scale)
-    limb(g.feet[1], 1)
+    limb(g.feet[side], side ? 1 : -1)
     c.restore()
   }
   function iron(g, beam = false, alarm = false) {
@@ -362,11 +422,9 @@ export function machinePainter(c, images, glow) {
     c.translate(...g.hip)
     c.rotate(g.tilt)
     c.scale(dir, 1)
-    const alpha = c.globalAlpha
-    for (let i = 0; i < 3; i++) {
-      if (!g.views[i]) continue
-      c.globalAlpha = alpha * Math.min(1, g.views[i] * 1.6)
-      c.drawImage(images.titan, i * 224, 0, 224, 224, -75, -153, 150, 160)
+    {
+      const i = g.views.indexOf(Math.max(...g.views))
+      c.drawImage(plate(6 + i), -75, -153, 150, 160)
     }
     c.restore()
     arm(g, 1 - far)

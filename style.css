@@ -567,5 +567,5 @@ output:empty {
   border: 0.42cqw solid transparent;
   border-top-color: #191420e8;
 }
-#touch:not(.combat) button:nth-child(n+7) {display:none}
+#touch:not(.combat) button:nth-child(n+9) {display:none}
 #touch.combat button {font-size: 1.8cqw;}

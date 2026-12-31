@@ -207,7 +207,7 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
         c.beginPath()
         c.ellipse(
           round(a.x - 4),
-          w.stage < 7 ? street(a.x) : 288,
+          (w.stage < 7 ? street(a.x) : 288) + (a.z || a.lane || 0),
           14,
           3,
           0,
@@ -251,6 +251,30 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
       rect(a.x - w.cam + r, 303, 6, 1, '#ffe8ba')
     }
   }
+  // Firelight adds linearly. Stamp the individual glows into a small
+  // light map and blend it once at the selected output resolution.
+  const heat = document.createElement('canvas')
+  heat.width = 320
+  heat.height = 180
+  const burn = heat.getContext('2d')
+  burn.globalCompositeOperation = 'lighter'
+  const ember = document.createElement('canvas')
+  ember.width = ember.height = 64
+  const pen = ember.getContext('2d')
+  function flare(color) {
+    const g = pen.createRadialGradient(32, 32, 0, 32, 32, 32)
+    g.addColorStop(0, color)
+    g.addColorStop(1, color.slice(0, 7) + '00')
+    pen.clearRect(0, 0, 64, 64)
+    pen.fillStyle = g
+    pen.fillRect(0, 0, 64, 64)
+    const stamp = document.createElement('canvas')
+    stamp.width = stamp.height = 64
+    stamp.getContext('2d').drawImage(ember, 0, 0)
+    return stamp
+  }
+  const hearth = flare('#fe733432'),
+    soot = flare('#32293e48')
   function light(w, ash, gloom) {
     const { time: t, cam, fx } = w
     c.save()
@@ -314,14 +338,25 @@ export function atmosphere({ c, images, rect, path, sprite, glow }) {
           if (a.damage && a.x < 1500 && abs(a.x - cam - 320) < 470)
             glow(a.x, 252, round(118 + sin(t * 9 + a.x) * 8), '#e8642266')
       } else {
+        burn.clearRect(0, 0, 320, 180)
         for (const a of w.town.buildings) {
-          if (abs(a.x - cam - 320) > 470) continue
-          glow(a.x, 260, round(122 + sin(t * 9 + a.x) * 9), '#fe733432')
+          const x = (a.x - cam) / 2
+          if (x < -65 || x > 385) continue
+          const r = round(61 + sin(t * 9 + a.x) * 4)
+          burn.drawImage(hearth, round(x) - r, 130 - r, 2 * r, 2 * r)
           for (let j = 0; j < 6; j++) {
-            const v = (t * 0.25 + j * 0.166) % 1
-            glow(a.x + v * 50, 206 - v * 214, round(39 + v * 55), '#32293e48')
+            const v = (t * 0.25 + j / 6) % 1
+            const radius = round(19 + v * 28)
+            burn.drawImage(
+              soot,
+              round(x + v * 25) - radius,
+              round(103 - v * 107) - radius,
+              2 * radius,
+              2 * radius,
+            )
           }
         }
+        c.drawImage(heat, cam, 0, 640, 360)
       }
       c.globalAlpha = 1
       c.globalCompositeOperation = 'source-over'

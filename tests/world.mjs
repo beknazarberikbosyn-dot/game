@@ -118,3 +118,32 @@ test('street collision follows the visible slope in either direction', () => {
       assert.equal(p.y, street(p.x))
     }
 })
+
+test('diagonal movement shares its speed budget with depth and can go around a fence', () => {
+  const p = player(400)
+  simulate(p, 48, { right: true, north: true })
+  assert.ok(p.z < -30 && p.x > 420 && p.x < 434)
+  assert.equal(p.y, street(p.x))
+  simulate(p, 96, { right: true })
+  assert.ok(p.x > 480 && p.x < 544)
+  simulate(p, 60, { south: true })
+  assert.ok(p.z <= -14)
+  simulate(p, 90, { right: true })
+  assert.ok(p.x > 552 && p.ground)
+  simulate(p, 90, { south: true })
+  assert.ok(p.z > 20)
+})
+test('the house threshold is traversed before entering and leaving, even on the return trip', () => {
+  for (const stage of [2, 4, 6]) {
+    const w = new World(stage, () => {})
+    w.p.x = stages[stage][1]
+    w.interact()
+    for (let j = 0; j < 90; j++) w.update(tick, {}, {})
+    assert.equal(w.cut, 'door')
+    assert.ok(w.p.z < -30)
+    assert.equal(w.inside, stage === 4)
+    for (let j = 0; j < 150; j++) w.update(tick, {}, {})
+    assert.equal(w.inside, stage !== 4)
+    assert.equal(w.p.z, 0)
+  }
+})

@@ -29,7 +29,7 @@ function draw(world) {
   else drawWorld(world)
 }
 function combatKeys() {
-  const available = [...'QRFTYUIOP']
+  const available = [...'QRFTYUIOPZXV']
     .map((k) => 'Key' + k)
     .filter((k) => !Object.values(prefs.keys).includes(k))
   return { root: available[0], vine: available[1] }
@@ -290,8 +290,17 @@ function options() {
   form.append(bindings)
   actions.forEach((k, i) => {
     const name = tr(
-      ['Влево', 'Вправо', 'Прыжок', 'Бег', 'Присесть', 'Действие'][i],
-      ['Left', 'Right', 'Jump', 'Run', 'Crouch', 'Interact'][i],
+      [
+        'Влево',
+        'Вправо',
+        'Прыжок',
+        'Бег',
+        'Присесть',
+        'Действие',
+        'Вверх',
+        'Вниз',
+      ][i],
+      ['Left', 'Right', 'Jump', 'Run', 'Crouch', 'Interact', 'Up', 'Down'][i],
     )
     button(
       name + '<b>' + keyLabel(prefs.keys[k]) + '</b>',
@@ -383,9 +392,9 @@ function show(next) {
 const aliases = {
   ArrowLeft: 'left',
   ArrowRight: 'right',
-  ArrowDown: 'down',
+  ArrowDown: 'south',
   Enter: 'use',
-  ArrowUp: 'jump',
+  ArrowUp: 'north',
 }
 function resolveKey(code) {
   const keys = { ...prefs.keys, ...combatKeys() }
@@ -508,7 +517,17 @@ function status() {
       $('#prompt'),
       w.finished
         ? tr('В главное меню', 'Main menu') + '  [' + key('use') + ']'
-        : '',
+        : fighting && w.kills >= 6 && !w.counter && !w.crossing && w.hp
+          ? w.atDoor
+            ? '[' +
+              key('north') +
+              '] ' +
+              (w.inside
+                ? tr('Выйти на перрон', 'Step outside')
+                : tr('Войти в вагон', 'Board train'))
+            : (w.inside ? tr('Выход', 'Exit') : tr('Вагон', 'Train')) +
+              (w.p.x > 420 ? ' ←' : ' →')
+          : '',
     )
     return
   }
@@ -529,6 +548,10 @@ function status() {
       key('left') +
       ' / ' +
       key('right') +
+      ' / ' +
+      key('north') +
+      ' / ' +
+      key('south') +
       '   ' +
       key('run') +
       ' ' +

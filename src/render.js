@@ -1,3 +1,4 @@
+import { horizon } from './horizon.js'
 import { frame as compose } from './camera.js'
 
 import { markers } from './story.js'
@@ -14,7 +15,7 @@ import { drawActor } from './animation.js'
 import { cover, clamp } from './world.js'
 
 const names =
-  'armor vessels cloud ruin commons bird craft valley hamlet ashes details terrain carriage depot cottage embers titan motion'
+  'vessels cloud ruin commons bird craft hamlet ashes details terrain carriage cottage motion'
     .split(' ')
     .concat(Object.keys(spells).map((name) => 'fx-' + name))
 export const images = {}
@@ -114,10 +115,10 @@ function painter(canvas) {
   function scenery(w, cam, ash, gloom) {
     c.save()
     c.imageSmoothingEnabled = false
-    sprite('valley', -Math.round(cam * 0.073), -23)
+    if (gloom < 1) horizon(c, 0, w.time, cam)
     if (gloom) {
       c.globalAlpha = gloom
-      sprite('embers', -Math.round(cam * 0.092), -12)
+      horizon(c, 1, w.time, cam)
       c.globalAlpha = 1
     }
     fx.air(w, ash, gloom)
@@ -141,7 +142,10 @@ function painter(canvas) {
     town.back(w, ash)
     battle(w)
     c.translate(-cam, 0)
+    c.save()
+    c.translate(0, -42)
     town.houses(w, ash)
+    c.restore()
     if (!ash) fx.birds(w)
     if (ash) for (const x of cover) parts(x, 0)
     if (gloom) rect(cam, 0, 640, 288, 'rgba(49,22,43,' + gloom * 0.28 + ')')
@@ -393,18 +397,26 @@ export function renderer(canvas) {
       return
     }
     if (w.inside) {
-      sprite('cottage', 0, 0)
-      flames(55, 257, t, 0.44)
+      rect(0, 0, 640, 360, '#130f19')
+      for (let x = 0; x < 640; x += 22)
+        rect(x, 0, 20, 360, x % 44 ? '#271822' : '#201720')
+      c.drawImage(images.cottage, 0, 0, 640, 360, 24, 13, 592, 318)
+      for (let i = 0; i < 3; i++)
+        c.drawImage(images.cottage, 0, 335, 640, 24, 24, 330 + i * 11, 592, 12)
+      town.door(570, 247, 121, w)
+
+      flames(75, 238, t, 0.44)
       glow(130, 169, 136, '#ffe78562')
       glow(275, 230, 100, '#ffaf4155')
-      story('grandfather')
-      c.drawImage(images.cottage, 374, 225, 125, 22, 374, 225, 125, 22)
+      const elder = w.people.cast.grandfather
+      drawActor(c, images, { ...elder, height: 102, x: 460, y: 221 })
+      c.drawImage(images.cottage, 374, 225, 125, 22, 370, 212, 116, 20)
       for (let i = 0; i < 26; i++) {
         const dx = sin(i * 12 + t * 0.8) * 56
         rect(293 + dx, 128 + ((i * 37 + t * 6) % 117), 1, 1, '#fff0ae80')
       }
 
-      story('mother')
+      drawActor(c, images, { ...w.people.cast.mother, height: 104 })
       if (s === 6) siege(w)
     } else {
       // Cache the pixel landscape at its native resolution. Repaint on
@@ -424,22 +436,28 @@ export function renderer(canvas) {
       c.drawImage(layer, 0, 0)
       c.translate(-cam, 0)
       if (s >= 7 && cam > 1500) port.back(w)
+      c.save()
+      c.translate(0, -42)
+      town.ground(w, ash)
+      c.restore()
       if (s >= 7 && s < 10) {
         for (const g of w.fleet.guards) {
-          if (abs(g.x - cam - 320) < 600)
+          if (abs(g.x - cam - 320) < 486)
             iron(g, s === 7 && cut !== 'mages', g.sensor.state === 'alarm')
         }
       }
       if (s === 9) {
+        iron(w.fleet.hunter, !cut)
         iron(w.fleet.ford, cut === 'river')
         port.steamer(w)
       }
-      town.ground(w, ash)
       if (s >= 7) port.props(w)
       fx.shadows(w)
       rite.under()
       drawThrong(c, images, w, false)
-      crowds({ c, images, rect, path, glow }, w, ash)
+      if (p.z >= 0 || cut) crowds({ c, images, rect, path, glow }, w, ash)
+      for (const g of [...w.fleet.guards, w.fleet.hunter])
+        if (g.hunt) heel(g, g.hunt.side > 0 ? 1 : 0)
       if (cut === 'mages' && u > w.breakTime - 1.7) heel(w.fleet.guards[2])
       if (s === 0) {
         const a = cut === 'letter' ? ease(u / 3.5) : w.line >= 0 ? 1 : 0
@@ -498,8 +516,18 @@ export function renderer(canvas) {
       c.restore()
     }
     c.save()
-    c.translate(round(w.actorX - (w.inside ? 0 : cam)), round(w.actorY))
-    drawActor(c, images, { ...p, x: 0, y: 0 }, w.item)
+    const z = !cut || cut === 'door' ? p.z : 0
+    const retreat = cut === 'door' ? ease((u - 0.58) / 0.52) : 0
+    c.translate(round(w.actorX - (w.inside ? 0 : cam)), round(w.actorY + z))
+    const size = (w.inside ? 1.96 : 1) * (1 + z * 0.002) * (1 - retreat * 0.2)
+    c.scale(size, size)
+    c.globalAlpha = 1 - retreat
+    drawActor(
+      c,
+      images,
+      { ...p, rear: p.vz < 0 || cut === 'door', x: 0, y: 0 },
+      w.item,
+    )
     c.restore()
     if (!w.inside) {
       c.save()
@@ -509,11 +537,15 @@ export function renderer(canvas) {
           const a = (t * 3 + j * 0.17) % 1
           glow(
             p.x - p.face * (5 + 27 * a),
-            p.y - 3 - 9 * a,
+            p.y + z - 3 - 9 * a,
             3 + 5 * a,
             a < 0.5 ? '#ecbb683f' : '#b99c7422',
           )
         }
+      }
+      if (p.z < 0 && !cut) {
+        crowds({ c, images, rect, path, glow }, w, ash)
+        if (p.z <= -14) town.obstacles(w, ash)
       }
       drawThrong(c, images, w, true)
       if (s === 9) port.surge(w)
@@ -560,6 +592,7 @@ export function renderer(canvas) {
     }
     const fade = Math.max(
       w.fade / 0.36,
+      cut === 'door' ? ease((u - 1.45) / 0.29) : 0,
       cut === 'crush'
         ? Math.max(Math.min(1, (u - 6.55) * 2.4, (11 - u) * 0.48), ease(u - 27))
         : 0,

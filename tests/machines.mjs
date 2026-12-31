@@ -162,3 +162,30 @@ test('patrol beam tracks its sensor while the armored body pivots and the hands 
   }
   assert.ok(left && front && right)
 })
+
+test('hunters lift a foot and only knock runners down on contact on the road and at the port', () => {
+  for (const stage of [7, 9]) {
+    const w = new World(stage, () => {})
+    const g = stage === 7 ? w.fleet.guards[0] : w.fleet.hunter
+    w.cam = g.x - 320
+    w.p.x = g.x - 210
+    let lifted = false,
+      landed = false
+    for (let i = 0; i < 600; i++) {
+      w.update(tick, {}, {})
+      if (!g.hunt) continue
+      const f = g.feet[g.hunt.side > 0 ? 1 : 0]
+      if (!g.hunt.hit) {
+        if (f.ankle[1] < -65) lifted = true
+        assert.equal(g.hunt.a.struck, false)
+      } else {
+        assert.ok(Math.abs(f.ankle[1] + 19) < 0.01)
+        assert.ok(Math.abs(g.x + f.ankle[0] - g.hunt.a.x) < 1)
+        assert.equal(g.hunt.a.state, 'down')
+        landed = true
+        break
+      }
+    }
+    assert.ok(lifted && landed)
+  }
+})

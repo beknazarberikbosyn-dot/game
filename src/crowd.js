@@ -78,6 +78,7 @@ function demand(w) {
 }
 function enter(w, a, i, plan, fresh) {
   const n = i + ++a.trip * 31 + w.stage * 7
+  a.struck = a.pinned = false
   a.active = true
   a.opacity = 1
   a.dir = hash(n) < plan.right ? 1 : -1
@@ -143,6 +144,12 @@ export function throngStep(w, dt) {
         enter(w, a, i, plan, fresh)
       if (!a.active) continue
     }
+    if ((a.struck || a.pinned) && !w.cut && abs(a.x - w.cam - 320) < 650) {
+      a.vx = 0
+      animate(a, a.struck ? 'down' : 'fear', 'fear', dt)
+      continue
+    }
+    a.pinned = a.struck = false
     if (plan.id === 'pier' && !plan.right) {
       a.dir = -1
       a.slot = null
@@ -226,7 +233,7 @@ export function drawThrong(c, images, w, front) {
   for (const a of w.crowd.list)
     if (
       a.active &&
-      (a.lane > 0 && !solo) === front &&
+      (a.lane > w.p.z && !solo) === front &&
       abs(a.x - w.cam - 320) < 350
     )
       drawActor(c, images, a, a.item)

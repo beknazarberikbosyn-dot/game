@@ -26,6 +26,11 @@ export function cameraStep(w, dt) {
       y = 180 + 57 * ease(u / 3)
       zoom = 1 + 0.84 * ease(u / 3.1)
       break
+    case 'door':
+      x = w.actorX - (w.inside ? 0 : cam)
+      y = 221
+      zoom = 1.42
+      break
     case 'welcome':
       x = 149 + 185 * ease(u / 3)
       y = 218

@@ -125,3 +125,32 @@ test('only ranged blood casts pierce the officer guard', () => {
     assert.equal(o.hp, 10 - loss)
   }
 })
+
+test('guards enter through the car, falls persist per location and the customs barrier blocks passage', () => {
+  const w = new Customs(13, () => {})
+  tutorial(w)
+  assert.equal(w.bodies.length, 6)
+  assert.ok(w.bodies.every((a) => a.inside))
+  assert.ok(w.foes.some((e) => e.entry > 0 || Math.abs(e.x - 420) < 90))
+  advance(w, 1.2, { north: true })
+  assert.equal(w.inside, false)
+  assert.equal(w.bodies.length, 6)
+  assert.ok(w.foes.every((e) => e.entry > 0))
+  advance(w, 3.2, { right: true })
+  assert.equal(w.p.x, 908)
+  assert.ok(w.hp > 0)
+  advance(w, 2.75, { left: true })
+  assert.ok(w.atDoor)
+  advance(w, 1.3, { north: true })
+  assert.ok(w.inside)
+  assert.equal(w.bodies.filter((a) => a.inside).length, 6)
+})
+test('a gun fired along one lane misses a target that has moved in depth', () => {
+  const w = new Customs(13, () => {})
+  w.kills = 6
+  w.lesson = -1
+  Object.assign(w.foes[0], { aim: 0.23, dir: -1 })
+  advance(w, 0.27, { south: true })
+  assert.ok(w.p.z > 30)
+  assert.equal(w.hp, 8)
+})

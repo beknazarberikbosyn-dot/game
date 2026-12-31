@@ -16,6 +16,7 @@ def data(mime, b):
 
 images = {
     f.stem: data("image/png", f.read_bytes()) for f in (root / "assets").glob("*.png")
+    if f.stem not in {"depot", "armor", "valley", "embers", "titan"}
 }
 modules = {}
 for f in (root / "src").glob("*.js"):

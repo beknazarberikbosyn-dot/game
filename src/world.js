@@ -13,7 +13,16 @@ import { actor, directPlayer } from './animation.js'
 export const floor = 288,
   tick = 1 / 120
 export const clamp = (x, min, max) => Math.max(min, Math.min(max, x))
-export const actions = ['left', 'right', 'jump', 'run', 'down', 'use']
+export const actions = [
+  'left',
+  'right',
+  'jump',
+  'run',
+  'down',
+  'use',
+  'north',
+  'south',
+]
 export const defaults = {
   master: 70,
   music: 45,
@@ -27,7 +36,9 @@ export const defaults = {
     right: 'KeyD',
     jump: 'Space',
     run: 'ShiftLeft',
-    down: 'KeyS',
+    down: 'KeyC',
+    north: 'KeyW',
+    south: 'KeyS',
     use: 'KeyE',
   },
 }
@@ -52,12 +63,24 @@ export function settings() {
     muted: [true, false],
   }))
     if (list.includes(data[k])) result[k] = data[k]
+  if (data.keys && typeof data.keys === 'object' && !data.keys.north) {
+    const keys = data.keys
+    if (keys.down === 'KeyS' && !Object.values(keys).includes('KeyC'))
+      keys.down = 'KeyC'
+    for (const [k, prefer] of [
+      ['north', 'KeyW'],
+      ['south', 'KeyS'],
+    ])
+      keys[k] = [prefer, 'KeyC', 'KeyV', 'KeyB', 'KeyN'].find(
+        (v) => !Object.values(keys).includes(v),
+      )
+  }
   const codes = actions.map((k) => data.keys?.[k])
   if (
     codes.every((k) =>
       /^Key[A-Z]$|^Digit\d$|^Shift(Left|Right)$|^Space$/.test(k),
     ) &&
-    new Set(codes).size === 6
+    new Set(codes).size === actions.length
   )
     result.keys = Object.fromEntries(actions.map((k) => [k, data.keys[k]]))
   return result
@@ -122,6 +145,8 @@ export function player(x) {
     vx: 0,
     vy: 0,
     ground: true,
+    z: 0,
+    vz: 0,
     face: 1,
     grace: 0.1,
     buffer: 0,
@@ -134,7 +159,19 @@ export function player(x) {
 export function move(p, held, pressed, walls, bounds, dt, sound) {
   p.crouch = !!held.down && p.ground
   const dir = Number(!!held.right) - Number(!!held.left)
-  const speed = p.crouch ? 45 : held.run ? 190 : 112
+  const depth = Number(!!held.south) - Number(!!held.north)
+  const speed =
+    (p.crouch ? 45 : held.run ? 190 : 112) / (dir && depth ? Math.SQRT2 : 1)
+  const pier = walls === villageWalls ? p.x > 1540 : p.x > 2260 && p.x < 3250
+  const limit = pier ? 10 : 44
+  const z = clamp(p.z + depth * speed * dt, -limit, limit)
+  const blocked = walls.some(
+    ([x, y, b]) =>
+      p.y > y && p.x > x - 8 && p.x < x + b + 8 && Math.abs(z) < 14,
+  )
+  const next = blocked ? p.z : z
+  p.vz = (next - p.z) / dt
+  p.z = next
   const accel = (p.ground ? (dir ? 900 : 1250) : 600) * dt
   p.vx += clamp(dir * speed - p.vx, -accel, accel)
   if (dir) p.face = dir
@@ -154,7 +191,7 @@ export function move(p, held, pressed, walls, bounds, dt, sound) {
     oldY = p.y
   p.x = clamp(p.x + p.vx * dt, ...bounds)
   if (p.x === oldX) p.vx = 0
-  for (const [x, y, width] of walls) {
+  for (const [x, y, width] of Math.abs(p.z) < 14 ? walls : []) {
     if (oldY <= y || p.x + 8 <= x || p.x - 8 >= x + width) continue
     p.x = oldX < x ? x - 8 : x + width + 8
     p.vx = 0
@@ -162,7 +199,7 @@ export function move(p, held, pressed, walls, bounds, dt, sound) {
   let support = walls === villageWalls ? street(p.x) : floor
   if (p.ground && walls === villageWalls && oldY >= street(oldX) - 0.01)
     p.y = support
-  for (const [x, y, width] of walls)
+  for (const [x, y, width] of Math.abs(p.z) < 14 ? walls : [])
     if (p.x + 8 > x && p.x - 8 < x + width && oldY <= y)
       support = Math.min(support, y)
   p.y += p.vy * dt
@@ -174,7 +211,7 @@ export function move(p, held, pressed, walls, bounds, dt, sound) {
     p.ground = true
     p.y = support
     p.vy = 0
-    p.step += Math.abs(p.x - oldX)
+    p.step += Math.hypot(p.x - oldX, p.vz * dt)
     if (p.step > 30) {
       p.step = 0
       sound('step')
@@ -203,22 +240,30 @@ export function scan(ai, p, time, dt, guard) {
   ai.eye = origin
   const sweep = origin + Math.sin(time * 1.25 + origin) * 230
   ai.target =
-    ai.state === 'alarm' ? p.x : ai.state === 'search' ? ai.target : sweep
+    guard?.hunt && ai.state === 'patrol'
+      ? guard.hunt.x
+      : ai.state === 'alarm'
+        ? p.x
+        : ai.state === 'search'
+          ? ai.target
+          : sweep
   const [eye, top] = guard?.lens ?? [origin, 54]
   const head = p.y - (p.crouch ? 23 : 38)
   const depth = (head - top) / (floor - top)
   const inBeam = Math.abs(p.x - (eye + (ai.target - eye) * depth)) < 103 * depth
   // Project the sightline at each wall or stone between the sensor and the head.
-  const blocked = obstacles.some(([x, y, w]) => {
-    const edge = clamp(p.x, x, x + w)
-    if (edge === p.x) return head >= y
-    return (
-      (p.x - edge) * (eye - edge) < 0 &&
-      head + ((top - head) * (edge - p.x)) / (eye - p.x) >= y
-    )
-  })
+  const blocked =
+    Math.abs(p.z || 0) < 20 &&
+    obstacles.some(([x, y, w]) => {
+      const edge = clamp(p.x, x, x + w)
+      if (edge === p.x) return head >= y
+      return (
+        (p.x - edge) * (eye - edge) < 0 &&
+        head + ((top - head) * (edge - p.x)) / (eye - p.x) >= y
+      )
+    })
   ai.hidden = blocked
-  const moving = Math.abs(p.vx) > 6 || !p.ground
+  const moving = Math.hypot(p.vx, p.vz || 0) > 6 || !p.ground
   if (ai.state === 'alarm') {
     ai.wait -= dt
     if (blocked) {
@@ -395,10 +440,11 @@ export class World {
     this.cut = id
     this.elapsed = 0
     this.p.vx = 0
-    this.emit(id)
+    if (id !== 'door') this.emit(id)
   }
   interact() {
     if (this.cut) return
+    this.p.vz = 0
     if (this.note) {
       this.note = this.activity = null
       return
@@ -431,8 +477,11 @@ export class World {
     this.emit(jar ? 'jar' : this.stage === 5 ? 'bucket' : 'use')
     this.p.vx = 0
     this.p.face = 1
-    // Step through the door in the dark, never in one frame.
-    if (this.stage === 6 && this.line < 0) this.fade = 0.5
+    if ([2, 4, 6].includes(this.stage) && this.line < 0) {
+      this.entry = { x: this.p.x, z: this.p.z }
+      this.cinematic('door')
+      return
+    }
     if (script[this.stage]?.[++this.line]) return
     this.line = -1
     const id = {
@@ -472,6 +521,29 @@ export class World {
     this.time += dt
     this.fade = Math.max(0, this.fade - dt)
     if (this.cut) {
+      if (this.cut === 'door') {
+        this.elapsed += dt
+        if (
+          (this.elapsed >= 0.2 && this.elapsed - dt < 0.2) ||
+          (this.elapsed >= 1.4 && this.elapsed - dt < 1.4)
+        )
+          this.emit('hatch')
+        const k = Math.min(1, this.elapsed / 0.95)
+        const dest = this.stage === 4 ? 570 : 1311
+        this.p.x = this.entry.x + (dest - this.entry.x) * k
+        this.p.z = this.entry.z + (-43 - this.entry.z) * k
+        this.p.vx = 64
+        if (this.elapsed >= 1.75) {
+          this.p.z = this.p.vx = this.p.vz = 0
+          this.cut = ''
+          if (this.stage === 6) {
+            this.line = 0
+            this.p.x = 1280
+          } else this.advance()
+          this.fade = 0.26
+        }
+        return
+      }
       const last = this.elapsed
       this.elapsed += dt
       events(this, last, dt)

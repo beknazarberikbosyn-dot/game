@@ -1,3 +1,5 @@
+import { platform } from './station.js'
+import { horizon } from './horizon.js'
 import { spells } from './spells.js'
 import { clamp } from './world.js'
 import { figure, cel, unit, smooth, grip, bend } from './figure.js'
@@ -107,42 +109,17 @@ export function rail(canvas, w, images, lang) {
     c.restore()
   }
   if (outside) {
-    c.drawImage(images.depot, 0, 0)
-    for (let j = 0; j < 3; j++) {
-      const left = 71 + 211 * j
-      const shift = round(smooth((t - [11, 14, 24][j]) / 0.94) * 54)
-      if (shift) {
-        r(left, 149, 69, 71, ink)
-        if (j === 0)
-          c.drawImage(images.terrain, 256, 130, 96, 62, left, 184, 69, 35)
-        if (j === 1)
-          c.drawImage(images.armor, 448, 224, 224, 224, left, 154, 66, 66)
-        c.drawImage(images.depot, left, 149, 69, 71, left - shift, 149, 69, 71)
-      }
-      seal(left + 34 - shift, 182)
-      glow(left + 34, 135, 48, 0.21 + sin(t * 6 + j) * 0.08)
-    }
-    for (let j = 0; j < 26; j++) {
-      const a = (t * 0.36 + j * 0.13) % 1
-      c.globalAlpha = 0.13 * (1 - a)
-      c.drawImage(
-        images.cloud,
-        (j % 3) * 210 + a * 55 - 25,
-        243 - a * 33,
-        74 + a * 50,
-        12 + a * 35,
-      )
-    }
-    c.globalAlpha = 1
-    const x =
-      100 + clamp((t - 13) * 180, 0, 218) + clamp((t - 16) * 138, 0, 207)
+    const travel = smooth((t - 11.9) / 3) + smooth((t - 16.1) / 3.5)
+    const cam = round(-1000 + travel * 550)
+    platform(c, images, cam, t, true, { r, seal, glow }, lang)
+    const x = 320
     for (const [dx, id, h] of [
-      [-75, 17, 1.15],
-      [-30, 16, 0.78],
-      [8, 15, 0.78],
-      [54, 18, 0.78],
+      [-94, 17, 1.46],
+      [-30, 16, 1],
+      [8, 15, 1],
+      [54, 18, 1],
     ]) {
-      const walking = x > 100 && x < 525 && x !== 318
+      const walking = travel % 1 !== 0
       shade(x + dx, 276)
       person(
         x + dx + (id === 18 && t > 20 ? sin(t * 44) : 0),
@@ -150,149 +127,240 @@ export function rail(canvas, w, images, lang) {
         id,
         dx > 0 ? -1 : 1,
         walking ? 'walk' : id === 18 && t > 20 ? 'paper' : 'idle',
-        x * 0.135 + id,
+        travel * 41 + id,
         h,
       )
     }
     c.restore()
     return
   }
-  c.drawImage(images.carriage, 0, 0)
-  if (intro) {
-    // Real sliding shutter and two speeds of scenery behind the window bars.
-    const travel = Math.min(t, 4)
-    if (t < 7) {
-      for (const left of [63, 161, 268]) {
+  const cam = w.inside ? 0 : round(clamp(w.p.x - 320, -80, 472))
+  if (!w.inside) {
+    platform(c, images, cam, t, false, { r, seal, glow }, lang)
+    c.translate(-cam, 0)
+  } else {
+    c.drawImage(images.carriage, 0, 0)
+    // Animated skyline is behind the glass and the moving shutter.
+    c.save()
+    c.beginPath()
+    const frames = [
+      [61, 69],
+      [163, 77],
+      [268, 73],
+      [560, 51],
+    ]
+    for (const [x, width] of frames) {
+      c.moveTo(x, 169)
+      c.lineTo(x, 99)
+      c.ellipse(x + width / 2, 99, width / 2, 26, 0, Math.PI, 2 * Math.PI)
+      c.lineTo(x + width, 169)
+      c.closePath()
+    }
+    c.rect(372, 94, 96, 130)
+    c.clip()
+    c.save()
+    c.translate(0, 66)
+    horizon(c, 2, t, intro ? Math.min(t, 4) * 192 : 768)
+    c.restore()
+    for (const [x, width] of frames) {
+      for (const side of [1, 2]) r(x + (width * side) / 3, 70, 2, 100, ink)
+      for (const y of [98, 134]) r(x, y, width, 2, ink)
+      r(x, 70, width, 101, '#52879c31')
+    }
+    r(372, 195, 96, 3, ink)
+    for (let x = 375; x < 468; x += 10) r(x, 197, 2, 28, ink)
+    c.restore()
+    if (intro) {
+      const open = smooth((t - 24.9) / 1.05)
+      if (open < 1) {
+        // Two panels overlap the jamb instead of shrinking with the opening.
         c.save()
         c.beginPath()
-        c.rect(left, 93, 68, 75)
+        c.rect(370, 90, 102, 165)
         c.clip()
-        for (let i = 0; i < 9; i++) {
-          const x = left + ((i * 33 + travel * 119 + left * 2) % 297) - 25
-          r(x, 124 - (i % 3) * 8, 15, 51, '#14223994')
-          r(x + 4, 135 - (i % 3) * 8, 3, 4, '#e4a35c99')
-        }
-        r(left + ((travel * 321 + left) % 286) - 8, 91, 7, 81, '#111620ab')
-        r(left + 32, 92, 2, 80, ink)
-        r(left, 132, 70, 2, ink)
+        const door = 370 + round(open * 102)
+        c.drawImage(images.carriage, 473, 90, 58, 165, door, 90, 102, 165)
         c.restore()
       }
-    }
-    const open = smooth((t - 24.9) / 1.05)
-    if (open < 1) {
-      // Two panels overlap the jamb instead of shrinking with the opening.
-      c.save()
-      c.beginPath()
-      c.rect(370, 90, 102, 165)
-      c.clip()
-      const door = 370 + round(open * 102)
-      c.drawImage(images.carriage, 473, 90, 58, 165, door, 90, 102, 165)
-      c.restore()
-    }
-    seal(421 + round(open * 90), 131)
-  } else seal(511, 131)
-  for (const x of [126, 538]) glow(x, 62, 65, 0.18 + sin(t * 6 + x) * 0.042)
-  // Sway above the door settles after braking.
-  c.save()
-  c.translate(355, 6)
-  c.rotate(
-    intro
-      ? sin(t * 3.7) * 0.12 * (1 - smooth((t - 4) / 3))
-      : 0.012 * sin(t * 2),
-  )
-  for (let k = 0; k < 11; k++) {
-    r(-1, 4 * k, 3, 6, ink)
-    r((k % 2) - 1, 4 * k, 1, 3, gold)
-  }
-  r(-4, 43, 9, 10, ink)
-  r(-2, 45, 5, 6, gold)
-  glow(0, 49, 10, 0.6)
-  c.restore()
-  const ajar = intro ? smooth((t - 24.9) / 1.05) : 1
-  if (ajar) {
-    const g = c.createLinearGradient(0, 255, 0, 357)
-    g.addColorStop(0, 'rgba(133,210,255,' + 0.19 * ajar + ')')
-    g.addColorStop(1, '#75d5ff00')
-    c.fillStyle = g
-    c.beginPath()
-    c.moveTo(372, 255)
-    c.lineTo(470, 255)
-    c.lineTo(423, 360)
-    c.lineTo(238, 360)
-    c.fill()
-  }
-  for (let j = 0; j < 56; j++) {
-    const y = (j * 47 + t * (5 + (j % 4))) % 271
-    const x =
-      (j % 2 ? 126 : 538) + sin(t * 0.65 + j) * 41 + cos(j * 41) * y * 0.25
-    r(x, y, 1, 1, '#ffe79979')
-  }
-  for (let i = 0; i < 6; i++) {
-    const first = i === 5 && intro && t >= 28 && t < 41
-    const crossing = first
-      ? smooth((t - 28) / 1.1) * (1 - smooth((t - 39.7) / 1.3))
-      : 0
-    const x = 118 + i * 32 + crossing * 91
-    const y = 246 + 18 * crossing
-    shade(x, y, 0.7)
-    person(
-      x,
-      y,
-      passengers[i],
-      i === 2 && t < 4 ? -1 : 1,
-      first ? (crossing < 1 ? 'walk' : t < 33 ? 'paper' : 'surrender') : 'sit',
-      x * 0.12,
-      [0.88, 0.93, 0.89, 0.94, 0.85, 0.94][i],
-      first ? 0 : sin(t * 0.87 + i * 3) * 0.052,
-      t + i * 0.71,
+      seal(421 + round(open * 90), 131)
+    } else seal(511, 131)
+    for (const x of [126, 538]) glow(x, 62, 65, 0.18 + sin(t * 6 + x) * 0.042)
+    // Sway above the door settles after braking.
+    c.save()
+    c.translate(355, 6)
+    c.rotate(
+      intro
+        ? sin(t * 3.7) * 0.12 * (1 - smooth((t - 4) / 3))
+        : 0.012 * sin(t * 2),
     )
-  }
-  if (intro && t >= 26) {
-    const arrive = smooth((t - 26) / 1.3)
-    const exit = smooth((t - 43) / 2)
-    if (t < 45) {
-      const x = 436 + 47 * arrive - 60 * exit
-      c.save()
-      c.globalAlpha = arrive * (1 - exit)
-      shade(x, 260, 1.3)
+    for (let k = 0; k < 11; k++) {
+      r(-1, 4 * k, 3, 6, ink)
+      r((k % 2) - 1, 4 * k, 1, 3, gold)
+    }
+    r(-4, 43, 9, 10, ink)
+    r(-2, 45, 5, 6, gold)
+    glow(0, 49, 10, 0.6)
+    c.restore()
+    const ajar = intro ? smooth((t - 24.9) / 1.05) : 1
+    if (ajar) {
+      const g = c.createLinearGradient(0, 255, 0, 357)
+      g.addColorStop(0, 'rgba(133,210,255,' + 0.19 * ajar + ')')
+      g.addColorStop(1, '#75d5ff00')
+      c.fillStyle = g
+      c.beginPath()
+      c.moveTo(372, 255)
+      c.lineTo(470, 255)
+      c.lineTo(423, 360)
+      c.lineTo(238, 360)
+      c.fill()
+    }
+    for (let j = 0; j < 56; j++) {
+      const y = (j * 47 + t * (5 + (j % 4))) % 271
+      const x =
+        (j % 2 ? 126 : 538) + sin(t * 0.65 + j) * 41 + cos(j * 41) * y * 0.25
+      r(x, y, 1, 1, '#ffe79979')
+    }
+    for (let i = 0; i < 6; i++) {
+      const first = i === 5 && intro && t >= 28 && t < 41
+      const crossing = first
+        ? smooth((t - 28) / 1.1) * (1 - smooth((t - 39.7) / 1.3))
+        : 0
+      const x = 118 + i * 32 + crossing * 91
+      const y = 246 + 18 * crossing
+      shade(x, y, 0.7)
       person(
         x,
-        260,
-        17,
-        arrive < 1 ? 1 : -1,
-        arrive < 1 || exit ? 'walk' : 'idle',
-        t * 6,
-        1.34 - 0.26 * exit,
+        y,
+        passengers[i],
+        i === 2 && t < 4 ? -1 : 1,
+        first
+          ? crossing < 1
+            ? 'walk'
+            : t < 33
+              ? 'paper'
+              : 'surrender'
+          : 'sit',
+        x * 0.12,
+        [0.88, 0.93, 0.89, 0.94, 0.85, 0.94][i],
+        first ? 0 : sin(t * 0.87 + i * 3) * 0.052,
+        t + i * 0.71,
+      )
+    }
+    if (intro && t >= 26) {
+      const arrive = smooth((t - 26) / 1.3)
+      const exit = smooth((t - 43) / 2)
+      if (t < 45) {
+        const x = 337 + 146 * arrive - 150 * exit
+        c.save()
+        c.beginPath()
+        c.rect(372, 90, 200, 199)
+        c.clip()
+        c.translate(0, -27 * (1 - arrive + exit))
+        shade(x, 260, 1.3)
+        person(
+          x,
+          260,
+          17,
+          arrive < 1 ? 1 : -1,
+          arrive < 1 || exit ? 'walk' : 'idle',
+          t * 6,
+          1.34 - 0.26 * exit,
+        )
+        c.restore()
+      }
+      const approach = smooth((t - 27) / 2) * (1 - smooth((t - 39) / 2))
+      const stepIn = smooth((t - 26.2) / 1.12)
+      c.save()
+      c.beginPath()
+      c.rect(372, 93, 200, 200)
+      c.clip()
+      c.translate(0, -36 * (1 - stepIn))
+      const x = 341 + 104 * stepIn - 30 * approach
+      shade(x, 270)
+      person(
+        x,
+        270,
+        16,
+        -1,
+        stepIn < 1
+          ? 'walk'
+          : t >= 47
+            ? 'aim'
+            : t >= 33 && t < 39
+              ? 'paper'
+              : approach > 0 && approach < 1
+                ? 'walk'
+                : 'inspect',
+        t >= 47 ? smooth((t - 47) / 0.68) : t * 5,
       )
       c.restore()
     }
-    const approach = smooth((t - 27) / 2) * (1 - smooth((t - 39) / 2))
-    const x = 445 - 30 * approach
-    shade(x, 270)
-    person(
-      x,
-      270,
-      16,
-      -1,
-      t >= 47
-        ? 'aim'
-        : t >= 33 && t < 39
-          ? 'paper'
-          : approach > 0 && approach < 1
-            ? 'walk'
-            : 'inspect',
-      t >= 47 ? smooth((t - 47) / 0.68) : t * 5,
-    )
   }
   c.translate(0, 20)
+  function fallen(f, u) {
+    const size = f.officer ? 1.47 : 1
+    const slide = smooth(u)
+    const dir = f.x > w.edge - 68 ? -1 : f.x < 68 ? 1 : f.dir
+    const place = clamp(
+      f.x + dir * (11 + (f.slot % 3) * 38),
+      dir < 0 ? 79 : 14,
+      w.edge - (dir > 0 ? 78 : 12),
+    )
+    const pos = f.x + (place - f.x) * slide
+    const y =
+      f.y + (clamp(f.y + ((f.slot * 29) % 81) - 18, 235, 307) - f.y) * slide
+    shade(pos + 28 * dir, y, size * 2)
+    if (u > 0.42 && !f.officer) {
+      // The weapon releases at the shoulder and settles beside the hand.
+      const a = unit((u - 0.42) / 0.58)
+      c.save()
+      c.translate(pos + 39 * dir, y + 6 - 26 * (1 - a))
+      c.rotate((1 - a) * PI * 1.25 + sin(f.slot) * 0.18)
+      r(0, 0, f.gun ? 14 : 24, 4, ink)
+      r(1, 1, f.gun ? 12 : 20, 1, f.gun ? '#a38164' : '#764436')
+      if (f.gun) r(0, 0, 4, 8, ink)
+      c.restore()
+    }
+    person(
+      pos,
+      y - 18 * sin(u * PI) - 9 * size * u,
+      f.officer ? 17 : f.gun ? 16 : 15,
+      -dir,
+      u > 0.42 ? 'fallen' : 'hurt',
+      f.slot % 2,
+      size,
+      slide * (1.56 + sin(f.slot) * 0.08) * dir,
+      0,
+    )
+  }
+  for (const f of w.bodies) if (f.inside === w.inside) fallen(f, 1)
+  for (const f of w.fx) if (f.name === 'fall') fallen(f, f.age / f.life)
   const counter = w.counter
-  for (const e of w.foes) {
+  function drawFoe(e) {
+    if (e.entry > 0.56) return
+    c.save()
+    const step = smooth(e.entry / 0.56)
+    if (e.entry) {
+      c.beginPath()
+      if (e.x < 700) c.rect(372, 67, 97, 215)
+      else c.rect(0, 54, 930, 245)
+      c.clip()
+    }
+    c.translate(
+      e.x < 700 ? -91 * step : 77 * step,
+      (e === counter?.foe ? w.p.z : e.z) -
+        (e.entry && e.x < 700 ? e.entry * 45 : 0),
+    )
     const active = e === counter?.foe
-    const face = active
-      ? counter.dir
-      : e.aim > 0
-        ? e.dir
-        : Math.sign(w.p.x - e.x) || 1
+    const face = e.entry
+      ? e.x < 700
+        ? 1
+        : -1
+      : active
+        ? counter.dir
+        : e.aim > 0
+          ? e.dir
+          : Math.sign(w.p.x - e.x) || 1
     let pose =
       e.stun > 0 ? 'stagger' : e.aim > 0 ? 'aim' : e.walking ? 'walk' : 'guard'
     let phase =
@@ -305,6 +373,10 @@ export function rail(canvas, w, images, lang) {
     if (e.swing > 0) {
       pose = e.officer ? 'punch' : 'aim'
       phase = e.officer ? 0.24 + 0.76 * (1 - e.swing / 0.3) : 1
+    }
+    if (e.entry) {
+      pose = 'walk'
+      phase = e.stride
     }
     if (active) {
       pose = counter.kind === 'slam' ? 'catch' : 'sweep'
@@ -331,10 +403,16 @@ export function rail(canvas, w, images, lang) {
       c.font = 'bold 15px serif'
       c.fillText('!', e.x - 3, e.officer ? 126 : 167)
     }
+    c.restore()
   }
+  for (const e of w.foes) if (e.z <= w.p.z || e === counter?.foe) drawFoe(e)
   const stand = intro ? smooth((t - 40) / 0.58) : 1
   const x = intro ? 320 + clamp((t - 40.58) * 26, 0, 70) : w.p.x
-  const y = 227 + 24 * stand
+  const y =
+    227 +
+    24 * stand +
+    w.p.z -
+    (w.crossing ? 12 * sin((PI * w.crossing) / 0.84) : 0)
   shade(x, y)
   c.save()
   c.translate(round(x), y)
@@ -408,6 +486,8 @@ export function rail(canvas, w, images, lang) {
     else if (w.air)
       cel(c, images, 14, w.air > 0.33 ? 'jump' : 'fall', 1 - w.air / 0.65)
     else if (w.low) cel(c, images, 14, 'duck', 0.45)
+    else if (w.walk && w.depth)
+      figure(c, 14, 'run', t, w.stride, { rear: w.depth < 0, vertical: true })
     else if (w.walk) cel(c, images, 14, 'run', (w.stride / (2 * PI)) % 1)
     else figure(c, 14, 'guard', t)
     if (w.vine) {
@@ -416,23 +496,11 @@ export function rail(canvas, w, images, lang) {
     }
   }
   c.restore()
+  for (const e of w.foes) if (e.z > w.p.z && e !== counter?.foe) drawFoe(e)
   for (const f of w.fx) {
+    if (f.name === 'fall') continue
     const u = f.age / f.life
-    if (f.name === 'fall') {
-      c.save()
-      c.globalAlpha = unit((1 - u) * 3)
-      person(
-        f.x + u * 32 * f.dir,
-        f.y - 18 * sin(u * PI),
-        f.officer ? 17 : f.gun ? 16 : 15,
-        -f.dir,
-        'hurt',
-        0,
-        f.officer ? 1.47 : 1,
-        u * 1.55 * f.dir,
-      )
-      c.restore()
-    } else if (f.name === 'gust') {
+    if (f.name === 'gust') {
       c.save()
       c.translate(f.x, f.y - (f.move === 2 ? 29 : 0))
       c.scale(f.dir, 1)
@@ -476,6 +544,15 @@ export function rail(canvas, w, images, lang) {
       )
     }
   }
+  c.translate(cam, 0)
+  if (w.crossing)
+    r(
+      0,
+      -20,
+      640,
+      360,
+      'rgba(10,10,22,' + sin((PI * w.crossing) / 0.84) ** 3 + ')',
+    )
   if (end) {
     r(0, -20, 640, 360, 'rgba(163,13,40,' + Math.max(0, 0.48 - t * 0.22) + ')')
     r(0, -20, 640, 360, 'rgba(0,0,0,' + unit((t - 1.7) / 2) + ')')

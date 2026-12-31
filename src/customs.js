@@ -99,12 +99,19 @@ export const safeDistance = 96
 const reach = [65, 88, 94, 72, 105, 165]
 const damage = [1, 2, 2, 2, 2, 3]
 export const counterDuration = { kick: 0.73, slam: 1.4 }
+export const gate = 908
+export const threshold = 420
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 export class Customs {
   constructor(stage, emit) {
     Object.assign(this, {
       stage,
       emit,
-      p: { x: 390 },
+      p: { x: 390, z: 0 },
+      bodies: [],
+      crossing: 0,
+      doorHeld: false,
+      depth: 0,
       inside: true,
       actorX: 390,
       time: 0,
@@ -138,13 +145,28 @@ export class Customs {
     this.time = 0
     this.emit('save', snapshot(stage))
   }
-  spawn() {
+  get edge() {
+    return this.inside ? 616 : gate
+  }
+  get atDoor() {
+    return this.kills >= 6 && Math.abs(this.p.x - threshold) < 44
+  }
+  enter(e, i) {
+    e.entry = 0.56 + i * 0.27
+    e.x = this.inside ? threshold : gate
+    e.z = -25
+    e.aim = e.swing = 0
+    e.walking = true
+  }
+  spawn(arriving = false) {
     const training = this.kills < 6
     for (let i = 0; i < (training ? 1 : 3); i++) {
       const id = this.kills + i,
         gun = id === 0 || id === 4 || i === 2
       this.foes.push({
         id,
+        entry: 0,
+        z: 0,
         officer: id === 13,
         stride: 0,
         walking: false,
@@ -157,6 +179,7 @@ export class Customs {
         wait: 0.5 + i * 0.5,
       })
     }
+    if (arriving) this.foes.forEach((e, i) => this.enter(e, i))
     if (!this.kills) {
       this.lesson = 0
       this.foes[0].aim = 1
@@ -179,7 +202,7 @@ export class Customs {
                 'BOOK I   ◆   To be continued',
               ]
       )[lang]
-    if (this.counter) return ''
+    if (this.counter || this.crossing) return ''
     if (!this.hp)
       return (
         ['Флок упал · повторить бой', 'Flock fell · retry fight'][lang] +
@@ -244,6 +267,27 @@ export class Customs {
       if (b.use) Object.assign(this, new Customs(13, this.emit))
       return
     }
+    if (!h.north) this.doorHeld = false
+    if (this.crossing) {
+      this.crossing = Math.max(0, this.crossing - dt)
+      this.stride += dt * 9
+      if (this.crossing <= 0.42 && !this.switched) {
+        this.switched = true
+        this.inside = !this.inside
+        this.p.x = threshold
+        this.p.z = -12
+        this.depth = 1
+        this.walk = 1
+        this.immune = 1.1
+        this.fx = []
+        this.foes.forEach((e, i) => {
+          this.enter(e, i)
+          e.x = threshold
+          e.entry += 0.6
+        })
+      }
+      return
+    }
     if (this.pause > 0) {
       this.pause -= dt
       return
@@ -268,7 +312,12 @@ export class Customs {
     this.time += dt
     for (const k of ['cool', 'immune', 'air', 'magic', 'recoil'])
       this[k] = Math.max(0, this[k] - dt)
-    this.fx = this.fx.filter((f) => (f.age += dt) < f.life)
+    for (const f of this.fx) {
+      f.age += dt
+      if (f.age >= f.life && f.name === 'fall')
+        this.bodies.push({ ...f, inside: this.inside })
+    }
+    this.fx = this.fx.filter((f) => f.age < f.life)
     if (this.counter) {
       this.resolveCounter(dt)
       return
@@ -285,7 +334,7 @@ export class Customs {
         this.air = 0
         this.vine = false
         this.checkpoint(14)
-      } else this.spawn()
+      } else this.spawn(true)
       return
     }
     const training = this.kills < 6
@@ -297,15 +346,33 @@ export class Customs {
         this.emit('jump')
       }
       const dir = Number(!!h.right) - Number(!!h.left)
-      this.walk = dir
+      this.depth = Number(!!h.south) - Number(!!h.north)
+      const speed = (this.low ? 74 : 176) / (dir && this.depth ? Math.SQRT2 : 1)
+      p.z = clamp(p.z + dt * speed * this.depth, -28, 57)
+      if (
+        this.atDoor &&
+        p.z <= -26 &&
+        h.north &&
+        !this.air &&
+        !this.cool &&
+        !this.doorHeld &&
+        !this.fx.some((f) => f.name === 'fall')
+      ) {
+        this.crossing = 0.84
+        this.switched = false
+        this.doorHeld = true
+        this.emit('hatch')
+        return
+      }
+      this.walk = dir || this.depth
       if (dir && !this.cool) this.face = dir
-      this.stride += Math.abs(dir) * dt * (this.low ? 9 : 16)
-      p.x = clamp(p.x + dir * dt * (this.low ? 74 : 176), 24, 616)
+      this.stride += Math.abs(this.walk) * dt * (this.low ? 9 : 16)
+      p.x = clamp(p.x + dir * dt * speed, 24, this.edge)
       if (!this.magic && b.vine) {
         this.vine = true
         this.emit('roots')
       }
-      if (!this.cool) {
+      if (!this.cool && this.foes.some((e) => !e.entry)) {
         if (b.root && !this.magic) this.attack(4)
         else if (b.run) this.attack(1)
         else if (b.use)
@@ -313,6 +380,21 @@ export class Customs {
       }
     }
     for (const e of this.foes) {
+      if (e.entry > 0) {
+        const progress = clamp(1 - e.entry / 0.56, 0, 1)
+        if (progress > 0) {
+          e.stride += dt * 11
+          e.z = -25 + progress * 25
+          const start = e.x > 700 ? gate : threshold
+          e.x =
+            start === gate
+              ? gate - 40 * progress
+              : threshold + progress * (e.id % 3 === 1 ? -7 : 26)
+        }
+        e.entry = Math.max(0, e.entry - dt)
+        if (!e.entry) e.z = 0
+        continue
+      }
       e.swing = Math.max(0, e.swing - dt)
       e.walking = false
       const dx = p.x - e.x,
@@ -323,6 +405,12 @@ export class Customs {
         return
       }
       if ((e.stun -= dt) > 0) continue
+      if (!e.aim && Math.abs(p.z - e.z) > 3) {
+        e.z += Math.sign(p.z - e.z) * dt * 85
+        e.stride += dt * 6
+        e.walking = true
+        if (Math.abs(p.z - e.z) > 15) continue
+      }
       e.wait -= dt
       if (e.aim > 0) {
         if ((e.aim -= dt) <= 0) {
@@ -332,7 +420,7 @@ export class Customs {
           this.fx.push({
             name: 'line',
             x: e.x,
-            y: e.gun ? 206 : 228,
+            y: e.z + (e.gun ? 206 : 228),
             dir: e.dir,
             len: e.gun ? 660 : 65,
             age: 0,
@@ -341,11 +429,12 @@ export class Customs {
           if (
             !this.immune &&
             dx * e.dir >= 0 &&
+            Math.abs(p.z - e.z) < 18 &&
             (e.gun ? !this.low && this.air < 0.12 : d < 66 && !this.air)
           ) {
             this.hp = Math.max(0, this.hp - (e.officer ? 2 : 1))
             this.recoil = 0.26
-            this.effect('strike', p.x, 210, 0.27)
+            this.effect('strike', p.x, 210 + p.z, 0.27)
             this.immune = 1
             this.emit('caught')
             if (!this.hp) return
@@ -364,11 +453,11 @@ export class Customs {
   }
   attack(n) {
     const x = this.p.x
-    const target = this.foes.reduce((a, z) =>
-      Math.abs(z.x - x) < Math.abs(a.x - x) ? z : a,
-    )
+    const target = this.foes
+      .filter((e) => !e.entry)
+      .reduce((a, z) => (distance(z, this.p) < distance(a, this.p) ? z : a))
     this.face = Math.sign(target.x - x) || 1
-    this.walk = 0
+    this.walk = this.depth = 0
     this.move = n
     this.windup = n === 0 ? 0.065 : n === 4 ? 0.08 : 0.115
     this.cool = n === 0 ? 0.3 : 0.49
@@ -384,8 +473,8 @@ export class Customs {
   hit() {
     const n = this.move,
       x = this.p.x
-    const officer = this.foes.find((e) => e.officer)
-    const d = officer ? Math.abs(officer.x - x) : Infinity
+    const officer = this.foes.find((e) => e.officer && !e.entry)
+    const d = officer ? distance(officer, this.p) : Infinity
     if (officer && d < safeDistance && d <= reach[n]) {
       if (n === 4) {
         this.effect('sigil', officer.x, 252, 0.45)
@@ -404,20 +493,20 @@ export class Customs {
       this.low = false
       return
     }
-    const target = this.foes.reduce((a, z) =>
-      Math.abs(z.x - x) < Math.abs(a.x - x) ? z : a,
-    )
+    const target = this.foes
+      .filter((e) => !e.entry)
+      .reduce((a, z) => (distance(z, this.p) < distance(a, this.p) ? z : a))
     const center = n === 4 ? target.x : x
     if (n === 5)
       this.fx.push({
         name: 'lash',
         x,
-        y: 211,
+        y: 211 + this.p.z,
         age: 0,
         life: 0.38,
         dir: this.face,
       })
-    if (n === 4) this.effect('sigil', center, 253, 1.15)
+    if (n === 4) this.effect('sigil', center, 253 + target.z, 1.15)
     if (n !== 4)
       this.fx.push({
         name: 'gust',
@@ -425,21 +514,30 @@ export class Customs {
         life: 0.28,
         dir: this.face,
         x,
-        y: 211,
+        y: 211 + this.p.z,
         move: n,
       })
     this.foes = this.foes.filter((e) => {
-      if (Math.abs(e.x - center) > reach[n]) return true
+      if (
+        e.entry ||
+        distance(e, n === 4 ? target : this.p) > reach[n] ||
+        (n < 4 && Math.abs(e.z - this.p.z) > 23)
+      )
+        return true
       if (e.officer && (n < 4 || d < safeDistance)) return true
       this.pause = 0.045
       e.swing = 0
       this.emit('chip')
-      this.effect('strike', e.x, 210, 0.42)
-      if (n >= 4) this.effect('briar', e.x, 252, 1.2)
+      this.effect('strike', e.x, 210 + e.z, 0.42)
+      if (n >= 4) this.effect('briar', e.x, 252 + e.z, 1.2)
       e.hp -= damage[n]
       e.aim = 0
       e.stun = e.officer ? 0.72 : n === 4 ? 2 : 0.46
-      e.x = clamp(e.x + (Math.sign(e.x - x) || 1) * (n === 1 ? 80 : 6), 18, 622)
+      e.x = clamp(
+        e.x + (Math.sign(e.x - x) || 1) * (n === 1 ? 80 : 6),
+        18,
+        this.edge,
+      )
       if (e.hp <= 0) {
         this.kills++
         this.fx.push({
@@ -447,7 +545,8 @@ export class Customs {
           gun: e.gun,
           officer: e.officer,
           x: e.x,
-          y: 250,
+          y: 250 + e.z,
+          slot: e.id,
           dir: Math.sign(e.x - x) || 1,
           age: 0,
           life: 0.49,
@@ -466,7 +565,7 @@ export class Customs {
     this.p.x = clamp(
       start + a.dir * (1 - (1 - push) ** 3) * (slam ? 46 : 104),
       24,
-      616,
+      this.edge,
     )
     a.age += dt
     if (a.age >= contact && !a.impacted) {
@@ -476,7 +575,7 @@ export class Customs {
       this.effect(
         slam ? 'slam' : 'strike',
         clamp(this.p.x + (slam ? 19 : 0) * a.dir, 12, 628),
-        slam ? 255 : 218,
+        (slam ? 255 : 218) + this.p.z,
         0.55,
       )
       this.pause = 0.085

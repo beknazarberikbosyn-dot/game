@@ -102,6 +102,7 @@ with sync_playwright() as api:
     stage(2)
     walk(4100)
     use()
+    wait(1850)
     stage(3)
     wait(3600)
     walk(1800)
@@ -110,6 +111,7 @@ with sync_playwright() as api:
     stage(4)
     walk(1950)
     use()
+    wait(1850)
     stage(5)
     walk(3200)
     use()
@@ -118,7 +120,9 @@ with sync_playwright() as api:
     wait(6200)
     stage(6)
     walk(3200, "a")
-    use(4)
+    use()
+    wait(1850)
+    use(3)
     wait(12100)
     shot("awake")
     wait(16100)
@@ -165,7 +169,7 @@ with sync_playwright() as api:
     wait(49300)
     stage(13)
     assert "Punch" in page.inner_text("#subtitle")
-    for keys in [["e"], ["Shift"], ["Space", "e"], ["s", "e"], ["q"], ["r", "e"]]:
+    for keys in [["e"], ["Shift"], ["Space", "e"], ["c", "e"], ["q"], ["r", "e"]]:
         for key in keys:
             tap(key)
         wait(3200)
