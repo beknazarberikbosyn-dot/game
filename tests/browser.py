@@ -165,19 +165,28 @@ with sync_playwright() as api:
     wait(49300)
     stage(13)
     assert "Punch" in page.inner_text("#subtitle")
-    for keys in [["e"],["Shift"],["Space","e"],["s","e"],["q"],["r","e"]]:
+    for keys in [["e"], ["Shift"], ["Space", "e"], ["s", "e"], ["q"], ["r", "e"]]:
         for key in keys:
             tap(key)
         wait(3200)
     assert "6 / 15" in page.inner_text("#goal")
-    page.keyboard.down("d")
-    for i in range(140):
+    direction = "d"
+    page.keyboard.down(direction)
+    for i in range(200):
+        kills = int(page.inner_text("#goal").split("◆")[1].split("/")[0])
+        if kills >= 12:
+            next_direction = "d" if (i // 8) % 2 else "a"
+            if direction != next_direction:
+                page.keyboard.up(direction)
+                direction = next_direction
+                page.keyboard.down(direction)
         page.keyboard.press("q")
-        page.keyboard.press("e")
+        if kills < 12:
+            page.keyboard.press("e")
         wait(350)
         if "15 / 15" in page.inner_text("#goal"):
             break
-    page.keyboard.up("d")
+    page.keyboard.up(direction)
     wait(8000)
     stage(14)
     assert "To be continued" in page.inner_text("#subtitle")
@@ -185,6 +194,6 @@ with sync_playwright() as api:
     assert page.locator(".home").count() == 1
     assert not errors, errors
     print(
-        "Passed: menus, locks, language, reload, all stages via controls, customs tutorial"
+        "Passed: menus, locks, language, reload, all stages via controls, customs fight and epilogue"
     )
     browser.close()

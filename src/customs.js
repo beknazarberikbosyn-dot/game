@@ -95,6 +95,10 @@ const lessons = [
   ['Кровь · призови корни под целью', 'Blood · summon roots under the target'],
   ['Кровь · оплети кулак корнями', 'Blood · wrap your fist in roots'],
 ]
+export const safeDistance = 96
+const reach = [65, 88, 94, 72, 105, 165]
+const damage = [1, 2, 2, 2, 2, 3]
+export const counterDuration = { kick: 0.73, slam: 1.4 }
 export class Customs {
   constructor(stage, emit) {
     Object.assign(this, {
@@ -114,6 +118,16 @@ export class Customs {
       immune: 0,
       air: 0,
       lesson: -1,
+      counter: null,
+      stride: 0,
+      recoil: 0,
+      pause: 0,
+      walk: 0,
+      low: false,
+      vine: false,
+      prepared: false,
+      move: null,
+      windup: 0,
       face: 1,
     })
     if (stage === 13) this.spawn()
@@ -131,9 +145,13 @@ export class Customs {
         gun = id === 0 || id === 4 || i === 2
       this.foes.push({
         id,
+        officer: id === 13,
+        stride: 0,
+        walking: false,
+        swing: 0,
         gun,
         x: id === 0 ? 445 : i === 1 ? 22 : 610 - i * 50,
-        hp: training ? 1 : 3,
+        hp: training ? 1 : id === 13 ? 10 : 3,
         stun: 0,
         aim: 0,
         wait: 0.5 + i * 0.5,
@@ -161,6 +179,7 @@ export class Customs {
                 'BOOK I   ◆   To be continued',
               ]
       )[lang]
+    if (this.counter) return ''
     if (!this.hp)
       return (
         ['Флок упал · повторить бой', 'Flock fell · retry fight'][lang] +
@@ -174,6 +193,16 @@ export class Customs {
         ['Присядь под выстрелом', 'Duck under the shot'][lang] +
         '  [' +
         key('down') +
+        ']'
+      )
+    if (this.foes.some((e) => e.officer))
+      return (
+        [
+          'Офицер отбивает удары. Отойди и призови корни',
+          'He counters strikes. Step back and cast roots',
+        ][lang] +
+        '  [' +
+        key('root') +
         ']'
       )
     if (n < 0) return ''
@@ -211,15 +240,12 @@ export class Customs {
       this.finished = this.time > 6
       return
     }
-    if (!this.hp) {
-      if (b.use)
-        Object.assign(this, new Customs(13, this.emit), {
-          walk: 0,
-          low: false,
-          vine: false,
-          prepared: false,
-          move: null,
-        })
+    if (!this.hp && !this.counter) {
+      if (b.use) Object.assign(this, new Customs(13, this.emit))
+      return
+    }
+    if (this.pause > 0) {
+      this.pause -= dt
       return
     }
     const p = this.p
@@ -240,9 +266,17 @@ export class Customs {
       return
     }
     this.time += dt
-    for (const k of ['cool', 'immune', 'air', 'magic'])
+    for (const k of ['cool', 'immune', 'air', 'magic', 'recoil'])
       this[k] = Math.max(0, this[k] - dt)
     this.fx = this.fx.filter((f) => (f.age += dt) < f.life)
+    if (this.counter) {
+      this.resolveCounter(dt)
+      return
+    }
+    if (this.windup > 0 && (this.windup -= dt) <= 0) {
+      this.hit()
+      if (this.counter || this.pause > 0) return
+    }
     if (!this.foes.length) {
       if (this.cool || this.fx.length) return
       if (this.kills === 15) {
@@ -255,6 +289,7 @@ export class Customs {
       return
     }
     const training = this.kills < 6
+    if (training && this.windup > 0) return
     if (!training) {
       this.low = h.down && !this.air
       if (b.jump && !this.air) {
@@ -263,6 +298,8 @@ export class Customs {
       }
       const dir = Number(!!h.right) - Number(!!h.left)
       this.walk = dir
+      if (dir && !this.cool) this.face = dir
+      this.stride += Math.abs(dir) * dt * (this.low ? 9 : 16)
       p.x = clamp(p.x + dir * dt * (this.low ? 74 : 176), 24, 616)
       if (!this.magic && b.vine) {
         this.vine = true
@@ -276,6 +313,8 @@ export class Customs {
       }
     }
     for (const e of this.foes) {
+      e.swing = Math.max(0, e.swing - dt)
+      e.walking = false
       const dx = p.x - e.x,
         d = Math.abs(dx)
       if (training && d <= (e.gun ? 230 : 54)) {
@@ -287,6 +326,7 @@ export class Customs {
       e.wait -= dt
       if (e.aim > 0) {
         if ((e.aim -= dt) <= 0) {
+          e.swing = 0.3
           e.wait = e.gun ? 2 : 1.2
           this.emit(e.gun ? 'break' : 'chip', { k: 0.4 })
           this.fx.push({
@@ -303,15 +343,20 @@ export class Customs {
             dx * e.dir >= 0 &&
             (e.gun ? !this.low && this.air < 0.12 : d < 66 && !this.air)
           ) {
-            this.hp--
+            this.hp = Math.max(0, this.hp - (e.officer ? 2 : 1))
+            this.recoil = 0.26
+            this.effect('strike', p.x, 210, 0.27)
             this.immune = 1
             this.emit('caught')
             if (!this.hp) return
           }
         }
-      } else if (d > (e.gun ? 230 : 46))
-        e.x += Math.sign(dx) * dt * (training ? 215 : 66 + e.id * 2)
-      else if (e.wait <= 0) {
+      } else if (d > (e.gun ? 230 : e.officer ? 56 : 46)) {
+        const speed = training ? 215 : e.officer ? 62 : 66 + e.id * 2
+        e.x += Math.sign(dx) * dt * speed
+        e.walking = true
+        e.stride += speed * dt * 0.098
+      } else if (e.wait <= 0) {
         e.aim = e.gun ? 1 : 0.6
         e.dir = Math.sign(dx) || 1
       }
@@ -323,31 +368,84 @@ export class Customs {
       Math.abs(z.x - x) < Math.abs(a.x - x) ? z : a,
     )
     this.face = Math.sign(target.x - x) || 1
+    this.walk = 0
     this.move = n
+    this.windup = n === 0 ? 0.065 : n === 4 ? 0.08 : 0.115
     this.cool = n === 0 ? 0.3 : 0.49
     if (n >= 4) {
       this.magic = 2
       this.vine = false
       this.emit('roots')
     }
-    const center = n === 4 ? target.x : x
-    if (n === 5) this.effect('lash', x, 211, 0.38)
-    if (n === 4) this.effect('sigil', center, 253, 1.15)
     this.emit('use')
+  }
+  // Resolve at contact, after anticipation. A spell only bypasses the
+  // officer's guard when it lands outside his striking distance.
+  hit() {
+    const n = this.move,
+      x = this.p.x
+    const officer = this.foes.find((e) => e.officer)
+    const d = officer ? Math.abs(officer.x - x) : Infinity
+    if (officer && d < safeDistance && d <= reach[n]) {
+      if (n === 4) {
+        this.effect('sigil', officer.x, 252, 0.45)
+        this.emit('chip')
+        return
+      }
+      this.counter = {
+        foe: officer,
+        kind: n === 2 ? 'slam' : 'kick',
+        dir: Math.sign(x - officer.x) || 1,
+        age: 0,
+        start: x,
+      }
+      this.air = this.cool = officer.aim = officer.stun = 0
+      this.walk = 0
+      this.low = false
+      return
+    }
+    const target = this.foes.reduce((a, z) =>
+      Math.abs(z.x - x) < Math.abs(a.x - x) ? z : a,
+    )
+    const center = n === 4 ? target.x : x
+    if (n === 5)
+      this.fx.push({
+        name: 'lash',
+        x,
+        y: 211,
+        age: 0,
+        life: 0.38,
+        dir: this.face,
+      })
+    if (n === 4) this.effect('sigil', center, 253, 1.15)
+    if (n !== 4)
+      this.fx.push({
+        name: 'gust',
+        age: 0,
+        life: 0.28,
+        dir: this.face,
+        x,
+        y: 211,
+        move: n,
+      })
     this.foes = this.foes.filter((e) => {
-      if (Math.abs(e.x - center) > [65, 88, 94, 72, 105, 165][n]) return true
+      if (Math.abs(e.x - center) > reach[n]) return true
+      if (e.officer && (n < 4 || d < safeDistance)) return true
+      this.pause = 0.045
+      e.swing = 0
       this.emit('chip')
       this.effect('strike', e.x, 210, 0.42)
       if (n >= 4) this.effect('briar', e.x, 252, 1.2)
-      e.hp -= [1, 2, 2, 2, 2, 3][n]
+      e.hp -= damage[n]
       e.aim = 0
-      e.stun = n === 4 ? 2 : 0.46
+      e.stun = e.officer ? 0.72 : n === 4 ? 2 : 0.46
       e.x = clamp(e.x + (Math.sign(e.x - x) || 1) * (n === 1 ? 80 : 6), 18, 622)
       if (e.hp <= 0) {
         this.kills++
         this.fx.push({
           name: 'fall',
           gun: e.gun,
+          officer: e.officer,
           x: e.x,
           y: 250,
           dir: Math.sign(e.x - x) || 1,
@@ -357,6 +455,38 @@ export class Customs {
       }
       return e.hp > 0
     })
+  }
+  resolveCounter(dt) {
+    const a = this.counter
+    const slam = a.kind === 'slam'
+    const contact = slam ? 0.8 : 0.24
+    const push = clamp((a.age - contact) / 0.38, 0, 1)
+    const hold = a.foe.x + a.dir * 55
+    const start = a.start + (hold - a.start) * clamp(a.age / 0.14, 0, 1)
+    this.p.x = clamp(
+      start + a.dir * (1 - (1 - push) ** 3) * (slam ? 46 : 104),
+      24,
+      616,
+    )
+    a.age += dt
+    if (a.age >= contact && !a.impacted) {
+      a.impacted = true
+      this.hp = Math.max(0, this.hp - (slam ? 3 : 2))
+      this.emit(slam ? 'rumble' : 'break', { k: 0.6 })
+      this.effect(
+        slam ? 'slam' : 'strike',
+        clamp(this.p.x + (slam ? 19 : 0) * a.dir, 12, 628),
+        slam ? 255 : 218,
+        0.55,
+      )
+      this.pause = 0.085
+      this.immune = 1.25
+    }
+    if (a.age >= counterDuration[a.kind]) {
+      a.foe.wait = 0.8
+      a.foe.stun = 0
+      this.counter = null
+    }
   }
   effect(name, x, y, life) {
     this.fx.push({ name, x, y, life, age: 0 })

@@ -13,7 +13,9 @@ with sync_playwright() as api:
     page.wait_for_selector("h1")
     page.evaluate("""async()=>{
  const {World,tick,snapshot,valid}=await import('./src/world.js')
- const {renderer}=await import('./src/render.js')
+ const {renderer,images}=await import('./src/render.js')
+ const {Customs}=await import('./src/customs.js')
+ const {rail}=await import('./src/rail.js')
  const draw=renderer(document.querySelector('canvas'))
  document.querySelector('#menu').hidden=true
  const outcomes=[]
@@ -31,6 +33,23 @@ with sync_playwright() as api:
    const w=new World(s,()=>{})
    w.update(tick,{},{})
    draw(w)
+ }
+ window.train=(s,sec,move)=>{
+   if(!valid(snapshot(s)))throw Error('save '+s)
+   const w=new Customs(s,()=>{})
+   if(move!==null){
+     w.foes=[]
+     w.kills=12
+     w.lesson=-1
+     w.spawn()
+     w.foes[0].x=179
+     w.foes[1].x=310
+     w.p.x=move===4?430:366
+     if(move===2)w.air=.4
+     w.attack(move)
+   }
+   for(let i=0;i<sec*120;i++)w.update(tick,{},{})
+   rail(document.querySelector('canvas'),w,images,0)
  }
  window.bench=async s=>{
    const canvas=document.querySelector('canvas')
@@ -77,6 +96,20 @@ with sync_playwright() as api:
         "last": [10, 3410, "end", 5],
     }.items():
         page.evaluate("args=>scene(...args)", params)
+        if os.getenv("SHOTS"):
+            page.screenshot(path="/tmp/" + name + ".png")
+    for name, params in {
+        "train": [12, 2, None],
+        "depot": [12, 16, None],
+        "passport": [12, 31, None],
+        "draw": [13, 0, None],
+        "counter": [13, 0.41, 0],
+        "catch": [13, 0.58, 2],
+        "slam": [13, 1.08, 2],
+        "cast": [13, 0.48, 4],
+        "epilogue": [14, 1.5, None],
+    }.items():
+        page.evaluate("args=>train(...args)", params)
         if os.getenv("SHOTS"):
             page.screenshot(path="/tmp/" + name + ".png")
     if os.getenv("BENCH"):

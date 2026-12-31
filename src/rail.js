@@ -1,5 +1,13 @@
 import { spells } from './spells.js'
 import { clamp } from './world.js'
+import { figure, cel, unit, smooth, grip, bend } from './figure.js'
+
+const { round, sin, cos, PI } = Math
+const moves = ['punch', 'kick', 'dive', 'upper', 'roots', 'lash']
+const passengers = [1, 6, 2, 11, 10, 9]
+const reduced =
+  typeof matchMedia === 'function' &&
+  matchMedia('(prefers-reduced-motion: reduce)')
 
 export function rail(canvas, w, images, lang) {
   const c = canvas.getContext('2d'),
@@ -7,465 +15,470 @@ export function rail(canvas, w, images, lang) {
     t = w.time,
     intro = w.stage === 12,
     end = w.stage === 14
+  const outside = intro && t >= 7 && t < 25
+  const ink = '#1a141a',
+    gold = '#b88242',
+    light = '#ffdc8c'
   c.save()
   c.setTransform(s, 0, 0, s, 0, 0)
   c.imageSmoothingEnabled = false
-  if (intro && t < 5) {
-    const zoom = 1 + clamp((5 - t) / 1.6, 0, 1) * 0.75
+  const shake =
+    !reduced.matches && w.counter?.impacted
+      ? 1 -
+        smooth(
+          (w.counter.age - (w.counter.kind === 'slam' ? 0.8 : 0.24)) / 0.29,
+        )
+      : 0
+  const brake = intro && !reduced.matches ? 1 - smooth((t - 4) / 0.45) : 0
+  if (shake || brake) {
+    const k = shake ? 5 * shake : t < 4 ? 1 : 3 * brake
+    c.translate(round(-6 + sin(t * 41) * k), round(-4 + sin(t * 48) * k))
+    c.scale(1.022, 1.022)
+  }
+  if (intro && !reduced.matches) {
+    const zoom = 1 + smooth((5 - t) / 1.6) * 0.49 + smooth((t - 28) / 3) * 0.4
     c.translate(320, 180)
     c.scale(zoom, zoom)
-    c.translate(-320, -180)
+    c.translate(
+      -320 + 24 * smooth((5 - t) / 1.6) - 62 * smooth((t - 28) / 3),
+      -180,
+    )
   }
-  const ink = '#101226',
-    gold = '#da9951',
-    light = '#ffda8d',
-    iron = '#354257',
-    wood = '#713d32'
   function r(x, y, a, b, col) {
     c.fillStyle = col
-    c.fillRect(Math.round(x), Math.round(y), Math.round(a), Math.round(b))
+    c.fillRect(round(x), round(y), a, b)
   }
-  function line(x, y, u, v, d, col) {
-    const count = Math.max(Math.abs(u - x), Math.abs(v - y), 1)
-    for (let i = 0; i <= count; i++)
-      r(
-        x + ((u - x) * i) / count - d / 2,
-        y + ((v - y) * i) / count - d / 2,
-        d,
-        d,
-        col,
-      )
-  }
-  function disk(x, y, d, col) {
-    for (let i = -d; i <= d; i++) {
-      let a = Math.round(Math.sqrt(d * d - i * i))
-      r(x - a, y + i, a * 2 + 1, 1, col)
-    }
-  }
-  function glow(x, y, d) {
-    const g = c.createRadialGradient(x, y, 1, x, y, d)
-    g.addColorStop(0, '#ffab4788')
-    g.addColorStop(1, '#ff862000')
+  function glow(x, y, d, a = 0.44) {
+    const g = c.createRadialGradient(x, y, 0, x, y, d)
+    g.addColorStop(0, 'rgba(255,183,79,' + a + ')')
+    g.addColorStop(1, '#fe892000')
     r(x - d, y - d, d * 2, d * 2, g)
   }
-  function label(str, x, y, size = 11, col = light) {
-    c.fillStyle = col
-    c.textAlign = 'center'
-    c.font = 'bold ' + size + 'px monospace'
-    c.fillText(str, x, y)
-  }
+
   function seal(x, y) {
-    for (let i = 0; i < 4; i++)
-      for (const a of [-1, 1])
-        r(x + (a < 0 ? -34 + i * 5 : 5), y - 7 + i * 4, 29 - i * 5, 2, gold)
-    disk(x, y, 13, gold)
-    disk(x, y, 10, ink)
-    for (const a of [-1, 1]) {
-      line(x, y - 14, x + 6 * a, y, 3, light)
-      line(x, y + 14, x + 6 * a, y, 3, light)
-    }
-  }
-  function lamp(x, y) {
-    r(x - 6, y - 4, 13, 22, ink)
-    r(x - 4, y, 9, 13, gold)
-    r(x - 2, y, 5, 13, '#fffac2')
-    r(x - 8, y - 3, 17, 3, gold)
-    glow(x, y + 6, 65)
-  }
-  function box(x, y, a) {
-    r(x, y, a, a, ink)
-    r(x + 2, y + 2, a - 4, a - 4, wood)
-    for (let i = 4; i < a - 3; i += 7) r(x + i, y + 2, 2, a - 5, '#452733')
-    for (let i of [2, a - 6]) {
-      r(x + i, y, 4, a, '#ab6341')
-      r(x, y + i, a, 4, '#ab6341')
-    }
-    line(x + 4, y + 4, x + a - 4, y + a - 4, 4, '#c77b48')
-    r(x + 6, y + 8, 9, 6, '#eec384')
-  }
-  function cart(x) {
-    for (const a of [6, 57]) {
-      disk(x + a, 235, 9, ink)
-      disk(x + a, 235, 5, iron)
-      disk(x + a, 235, 2, gold)
-    }
-    r(x, 224, 65, 7, ink)
-    r(x, 224, 65, 2, gold)
-    r(x, 185, 4, 42, iron)
-    r(x - 5, 182, 10, 4, gold)
-    box(x + 6, 192, 32)
-    box(x + 38, 200, 24)
-  }
-  function person(x, y, kind, face = 1, pose = '', i = 0) {
     c.save()
-    c.translate(Math.round(x), Math.round(y))
-    c.scale(face, 1)
-    const hero = kind === 'wolf',
-      uniform = ['gun', 'club', 'driver'].includes(kind),
-      sit = pose === 'sit',
-      low = pose === 'low',
-      step = pose === 'walk' ? Math.round(9 * Math.sin(t * 14)) : 0
-    const coat = hero
-      ? '#31525b'
-      : uniform
-        ? kind === 'gun'
-          ? '#773546'
-          : '#334466'
-        : ['#80403a', '#475669', '#816442', '#575078', '#456255', '#a56141'][
-            i % 6
-          ]
-    const skin = ['#efad76', '#c57c50', '#f6bf8a'][i % 3],
-      hair = hero ? '#291e2a' : ['#452833', '#9e6651', '#25192b'][i % 3]
-    if (pose === 'fall')
-      c.rotate(
-        (w.p.x < 80 ? 1 : -1) * face * Math.min(1.57, Math.max(0, t - 1) * 1.7),
-      )
-    const bend = sit ? 15 : low ? 21 : Math.abs(step) * 0.25
-    function limb(a, b, u, v, color) {
-      line(a, b, u, v, 10, ink)
-      line(a, b - 1, u, v - 1, 6, color)
-    }
+    c.translate(x, y)
+    c.fillStyle = 'rgba(17,14,17,.73)'
+    c.beginPath()
+    c.arc(0, 0, 13, 0, PI * 2)
+    c.fill()
+    c.strokeStyle = gold
+    c.lineWidth = 1
+    c.stroke()
     for (const side of [-1, 1]) {
-      const foot =
-        pose === 'kick' && side === 1
-          ? 43
-          : sit
-            ? 16 + side * 5
-            : side * (7 + step)
-      const fy = pose === 'kick' && side === 1 ? -28 : -4
-      limb(4 * side, -25 + bend, foot, fy, iron)
-      r(foot - 4, fy - 2, 13, 6, ink)
-    }
-    c.translate(0, Math.round(bend + Math.sin(t * 4 + i) * 0.8))
-    r(-12, -48, 24, 27, ink)
-    r(-10, -47, 20, 25, coat)
-    r(-12, -32, 24, 10, coat)
-    r(-12, -32, 24, 4, '#392334')
-    r(4, -32, 5, 4, gold)
-    r(3, -45, 2, 13, ink)
-    for (let a = 0; a < 3; a++) r(6, -43 + a * 4, 2, 2, gold)
-    r(-9, -65, 19, 18, ink)
-    r(-6, -62, 15, 14, skin)
-    r(7, -56, 4, 4, skin)
-    r(-8, -64, 9, 13, hair)
-    r(-8, -66, 18, 6, hair)
-    r(5, -57, 5, 1, ink)
-    if (!hero || !intro || t >= 4) r(7, -56, 2, 3, ink)
-    if (uniform) {
-      r(-11, -69, 22, 7, ink)
-      r(-10, -68, 20, 4, coat)
-      r(-8, -64, 20, 2, gold)
-      r(0, -62, 15, 2, ink)
-      r(4, -68, 4, 5, light)
-      r(-12, -48, 9, 3, gold)
-    } else if (hero) {
-      for (let j = 0; j < 5; j++)
-        line(-7 + j * 3, -63, -13 + j * 5, -68 - (j % 2) * 4, 5, hair)
-      r(-12, -51, 23, 7, '#b9363e')
-      r(-10, -50, 19, 2, '#f46847')
-      line(-9, -48, -27, -40 + Math.sin(t * 7) * 4, 5, '#af3040')
-    } else if (i % 2) r(-9, -67, 19, 5, coat)
-    const hit = pose === 'hit',
-      aim = pose === 'aim'
-    const ax = hit ? 39 : aim ? 20 : pose === 'paper' ? 23 : 8,
-      ay = hit
-        ? w.move === 3
-          ? -57
-          : w.move === 2
-            ? -13
-            : -40
-        : aim
-          ? -42
-          : -28
-    limb(-7, -42, ax, ay, coat)
-    r(ax - 2, ay - 4, 7, 7, skin)
-    if (pose === 'paper') {
-      r(ax, ay - 11, 13, 16, '#224753')
-      r(ax + 3, ay - 8, 7, 6, light)
-    }
-    if (kind === 'gun' && pose !== 'hide') {
-      r(ax, ay - 8, aim ? 24 : 8, 7, ink)
-      r(ax, ay - 8, aim ? 24 : 8, 2, '#97a1aa')
-      r(ax, ay, 5, 7, ink)
-    }
-    if (kind === 'club')
-      line(ax, ay, ax + (aim ? 34 : 7), ay - (aim ? 4 : 27), 6, ink)
-    if (hero && w.vine) {
-      glow(ax, ay, 24)
-      r(ax - 3, ay - 4, 9, 8, '#ff5342')
+      for (let i = 0; i < 4; i++)
+        r(side * 10, -5 + i * 3, side * (15 - i * 3), 1, gold)
+      c.beginPath()
+      c.moveTo(0, -12)
+      c.lineTo(side * 6, 0)
+      c.lineTo(0, 12)
+      c.lineTo(side * 3, 0)
+      c.fillStyle = gold
+      c.fill()
     }
     c.restore()
   }
-  const sky = c.createLinearGradient(0, 0, 0, 210)
-  sky.addColorStop(0, '#101632')
-  sky.addColorStop(1, '#568297')
-  r(0, 0, 640, 360, sky)
-  for (let j = 0; j < 135; j++)
-    r((j * 137) % 640, (j * j * 17) % 140, 1, 1, '#d5edff')
-  disk(490, 55, 29, '#bce0e4')
-  disk(478, 47, 26, '#192844')
-  for (let j = 0; j < 26; j++) {
-    const x = j * 29 - (intro ? (Math.min(4, t) * 47) % 29 : 0),
-      y = 78 + ((j * j * 23) % 66)
-    r(x, y, 26, 150, '#273552')
-    r(x, y - 3, 10, 20, '#24304a')
-    for (let k = 0; k < 6; k++)
-      r(
-        x + 4 + (k % 3) * 7,
-        y + 8 + Math.floor(k / 3) * 10,
-        3,
-        5,
-        k % 3 ? '#d98b53' : iron,
-      )
+  function shade(x, y, size = 1) {
+    c.fillStyle = '#09081796'
+    c.beginPath()
+    c.ellipse(round(x), y, 17 * size, 3 * size, 0, 0, PI * 2)
+    c.fill()
+    c.fillStyle = '#070a1645'
+    c.beginPath()
+    c.ellipse(round(x - 11), y + 2, 28 * size, 4 * size, -0.09, 0, PI * 2)
+    c.fill()
   }
-  const outside = intro && t >= 7 && t < 25
+  function person(
+    x,
+    y,
+    id,
+    face,
+    state = '',
+    phase = 0,
+    size = 1,
+    tilt = 0,
+    clock = t,
+  ) {
+    c.save()
+    c.translate(round(x), round(y))
+    c.rotate(tilt)
+    c.scale(face * size, size)
+    figure(c, id, state, clock, phase)
+    c.restore()
+  }
   if (outside) {
+    c.drawImage(images.depot, 0, 0)
     for (let j = 0; j < 3; j++) {
-      const x = j * 218 - 5
-      r(x, 94, 210, 141, ink)
-      r(x + 4, 101, 202, 118, '#4d3033')
-      for (let a = 0; a < 11; a++) r(x + 4, 105 + a * 10, 201, 2, '#301f2a')
-      for (let a = 8; a < 210; a += 48) {
-        r(x + a, 100, 5, 119, iron)
-        r(x + a, 103, 2, 2, gold)
+      const left = 71 + 211 * j
+      const shift = round(smooth((t - [11, 14, 24][j]) / 0.94) * 54)
+      if (shift) {
+        r(left, 149, 69, 71, ink)
+        if (j === 0)
+          c.drawImage(images.terrain, 256, 130, 96, 62, left, 184, 69, 35)
+        if (j === 1)
+          c.drawImage(images.armor, 448, 224, 224, 224, left, 154, 66, 66)
+        c.drawImage(images.depot, left, 149, 69, 71, left - shift, 149, 69, 71)
       }
-      for (const a of [34, 174]) {
-        disk(x + a, 232, 27, ink)
-        disk(x + a, 232, 19, iron)
-        disk(x + a, 232, 13, ink)
-        disk(x + a, 232, 6, gold)
-      }
-      r(x + 64, 113, 84, 106, ink)
-      const door =
-        x +
-        65 -
-        (j < 2
-          ? clamp((t - 11 - j * 3) * 60, 0, 60)
-          : clamp((t - 24) * 52, 0, 52))
-      r(door, 114, 81, 104, '#25404b')
-      seal(door + 40, 157)
-      label(lang ? 'ORDGRAD' : 'ОРДГРАД', door + 40, 190)
-      lamp(x + 22, 125)
+      seal(left + 34 - shift, 182)
+      glow(left + 34, 135, 48, 0.21 + sin(t * 6 + j) * 0.08)
     }
-    r(0, 256, 640, 104, '#1c1a2c')
-    r(0, 256, 640, 5, iron)
+    for (let j = 0; j < 26; j++) {
+      const a = (t * 0.36 + j * 0.13) % 1
+      c.globalAlpha = 0.13 * (1 - a)
+      c.drawImage(
+        images.cloud,
+        (j % 3) * 210 + a * 55 - 25,
+        243 - a * 33,
+        74 + a * 50,
+        12 + a * 35,
+      )
+    }
+    c.globalAlpha = 1
     const x =
       100 + clamp((t - 13) * 180, 0, 218) + clamp((t - 16) * 138, 0, 207)
-    for (let j = 0; j < 32; j++) {
-      const age = (t * 0.34 + j * 0.11) % 1
-      disk(
-        Math.round((j % 3) * 218 + 104 + age * 58),
-        Math.round(254 - age * 48),
-        Math.floor(3 + age * 15),
-        'rgba(203,217,231,' + 0.13 * (1 - age) + ')',
-      )
-    }
-    for (const [offset, kind] of [
-      [-60, 'gun'],
-      [0, 'club'],
-      [64, 'driver'],
-    ])
+    for (const [dx, id, h] of [
+      [-75, 17, 1.15],
+      [-30, 16, 0.78],
+      [8, 15, 0.78],
+      [54, 18, 0.78],
+    ]) {
+      const walking = x > 100 && x < 525 && x !== 318
+      shade(x + dx, 276)
       person(
-        x + offset + (kind === 'driver' ? Math.sin(t * 55) * 2 : 0),
-        269,
-        kind,
-        offset > 0 ? -1 : 1,
-        x > 100 && x < 525 && x !== 318 ? 'walk' : '',
-      )
-  } else {
-    c.save()
-    if (intro && t < 4.4)
-      c.translate(0, Math.round(Math.sin(t * 31) * (t < 4 ? 1 : 3)))
-    r(0, 0, 640, 81, ink)
-    for (const x of [38, 184, 370, 535, 611]) {
-      for (let a = 0; a < 12; a++) {
-        let b = (a * Math.PI) / 6 + Math.min(t, 4) * 0.5
-        line(
-          x + 17 * Math.cos(b),
-          34 + 17 * Math.sin(b),
-          x + 22 * Math.cos(b),
-          34 + 22 * Math.sin(b),
-          6,
-          wood,
-        )
-      }
-      disk(x, 34, 19, wood)
-      disk(x, 34, 16, gold)
-      disk(x, 34, 15, ink)
-      disk(x, 34, 7, iron)
-      disk(x, 34, 3, gold)
-    }
-    r(0, 165, 640, 125, '#38212b')
-    for (let j = 0; j < 16; j++) r(0, 166 + j * 6, 640, 2, '#593136')
-    for (let j = 0; j < 6; j++) {
-      const x = j * 110
-      r(x, 77, 20, 148, ink)
-      r(x + 4, 86, 11, 126, wood)
-      r(x + 5, 86, 2, 126, gold)
-      r(x + 60, 80, 4, 90, ink)
-      for (let k = 0; k < 6; k++) r(x + 9, 94 + k * 20, 3, 3, gold)
-    }
-    for (const y of [39, 58, 163, 212]) {
-      r(0, y, 640, 12, ink)
-      r(0, y, 640, 8, '#884737')
-      r(0, y + 1, 640, 2, gold)
-      for (let j = 0; j < 10; j++) r(j * 73, y - 2, 7, 13, iron)
-    }
-    for (let x of [74, 281, 565]) {
-      r(x, 0, 2, 86, ink)
-      lamp(x, 81)
-    }
-    r(350, 75, 142, 158, ink)
-    r(357, 82, 128, 150, '#415477')
-    disk(408, 111, 21, '#b3d0d8')
-    for (let i = 0; i < 9; i++) {
-      let y = 136 + ((i * i * 7) % 30)
-      r(357 + i * 14, y, 14, 228 - y, '#19213b')
-      r(360 + i * 14, y + 6, 5, 8, gold)
-    }
-    r(357, 188, 127, 42, iron)
-    for (let i = 0; i < 3; i++) r(357, 190 + i * 16, 127, 3, ink)
-    lamp(464, 123)
-    const door = 357 + clamp((intro ? t - 25 : 2) * 97, 0, 120)
-    r(door, 81, 128, 147, '#24303d')
-    for (let i = 0; i < 8; i++) r(door + 2 + 16 * i, 83, 2, 143, ink)
-    for (const y of [84, 173, 220]) {
-      r(door, y, 128, 6, iron)
-      for (let j = 0; j < 9; j++) r(door + 6 + j * 14, y + 1, 3, 3, gold)
-    }
-    disk(door + 65, 132, 34, ink)
-    seal(door + 65, 132)
-    label(lang ? 'ORDGRAD' : 'ОРДГРАД', door + 65, 200)
-    r(door + 7, 139, 6, 24, gold)
-    r(0, 242, 640, 118, '#271c29')
-    for (let j = 0; j < 11; j++) {
-      r(0, 243 + j * 11, 640, 9, '#653936')
-      r(0, 243 + j * 11, 640, 1, '#ab6343')
-      for (let k = 0; k < 5; k++)
-        r(((j * 79) % 150) + k * 150, 243 + j * 11, 3, 10, ink)
-    }
-    r(0, 297, 640, 63, '#100e20aa')
-    box(2, 161, 66)
-    box(12, 121, 40)
-    box(549, 166, 69)
-    cart(575)
-    cart(52)
-    r(117, 211, 213, 12, wood)
-    for (let i = 0; i < 6; i++) {
-      let first = i === 5 && intro && t >= 28
-      person(
-        first ? 345 : 132 + i * 29,
-        231,
-        'civil',
-        1,
-        first ? 'paper' : 'sit',
-        i,
+        x + dx + (id === 18 && t > 20 ? sin(t * 44) : 0),
+        276,
+        id,
+        dx > 0 ? -1 : 1,
+        walking ? 'walk' : id === 18 && t > 20 ? 'paper' : 'idle',
+        x * 0.135 + id,
+        h,
       )
     }
-    if (intro && t >= 32 && t < 36) {
-      r(361, 88, 87, 67, ink)
-      r(364, 91, 81, 61, '#e4bf85')
-      for (let j = 0; j < 5; j++) r(369, 101 + 9 * j, 34 - (j % 2) * 8, 3, wood)
-      disk(425, 127, 16, '#903337')
-      label('Я', 425, 133, 18)
-    }
-    if (intro && t >= 26) person(445, 247, 'gun', -1, t >= 47 ? 'aim' : 'hide')
-    for (const e of w.foes) {
-      if (e.aim > 0 && e.gun)
-        r(e.x + (e.dir < 0 ? -640 : 0), 206, 640, 1, '#ff6963')
-      person(
-        e.x,
-        250,
-        e.gun ? 'gun' : 'club',
-        e.aim > 0 ? e.dir : Math.sign(w.p.x - e.x) || 1,
-        e.aim > 0 ? 'aim' : e.stun > 0 ? 'low' : 'walk',
-      )
-      label(
-        e.aim > 0 ? '!' : '▪'.repeat(e.hp),
-        e.x,
-        172,
-        15,
-        e.aim > 0 ? '#ff5240' : light,
-      )
-    }
-    if (w.immune && w.hp) c.globalAlpha = 0.6
-    const standing = !intro || t >= 40
-    if (!intro && !end) {
-      disk(w.p.x, 256, 4, light)
-      r(w.p.x - 12, 254, 25, 2, gold)
-    }
-    person(
-      intro ? 320 + clamp((t - 40) * 22, 0, 70) : w.p.x,
-      (standing ? 251 : 231) - Math.sin((w.air / 0.65) * Math.PI) * 64,
-      'wolf',
-      w.face,
-      end || !w.hp
-        ? 'fall'
-        : !standing
-          ? 'sit'
-          : w.cool > 0.14
-            ? w.move === 1
-              ? 'kick'
-              : 'hit'
-            : w.low
-              ? 'low'
-              : w.walk
-                ? 'walk'
-                : '',
-    )
-    c.globalAlpha = 1
-    for (const f of w.fx) {
-      if (f.name === 'fall') {
-        const u = f.age / f.life
+    c.restore()
+    return
+  }
+  c.drawImage(images.carriage, 0, 0)
+  if (intro) {
+    // Real sliding shutter and two speeds of scenery behind the window bars.
+    const travel = Math.min(t, 4)
+    if (t < 7) {
+      for (const left of [63, 161, 268]) {
         c.save()
-        c.translate(
-          Math.round(f.x + u * 32 * f.dir),
-          Math.round(f.y - 18 * Math.sin(u * Math.PI)),
-        )
-        c.rotate(u * 1.55 * f.dir)
-        c.globalAlpha = clamp((1 - u) * 3, 0, 1)
-        person(0, 0, f.gun ? 'gun' : 'club', -f.dir)
+        c.beginPath()
+        c.rect(left, 93, 68, 75)
+        c.clip()
+        for (let i = 0; i < 9; i++) {
+          const x = left + ((i * 33 + travel * 119 + left * 2) % 297) - 25
+          r(x, 124 - (i % 3) * 8, 15, 51, '#14223994')
+          r(x + 4, 135 - (i % 3) * 8, 3, 4, '#e4a35c99')
+        }
+        r(left + ((travel * 321 + left) % 286) - 8, 91, 7, 81, '#111620ab')
+        r(left + 32, 92, 2, 80, ink)
+        r(left, 132, 70, 2, ink)
         c.restore()
-        continue
       }
-      if (f.name === 'lash') {
-        const a = Math.sin((f.age / f.life) * Math.PI)
-        for (let j = 0; j < 3; j++)
-          for (let i = 0; i < 153 * a; i++) {
-            let y = f.y + Math.sin(i * 0.13 + j * 2) * 8
-            r(
-              f.x + w.face * i,
-              y,
-              3,
-              i % 24 === 0 ? 11 : 3,
-              ['#92253b', '#fb4932', light][j],
-            )
-          }
-        continue
+    }
+    const open = smooth((t - 24.9) / 1.05)
+    if (open < 1) {
+      // Two panels overlap the jamb instead of shrinking with the opening.
+      c.save()
+      c.beginPath()
+      c.rect(370, 90, 102, 165)
+      c.clip()
+      const door = 370 + round(open * 102)
+      c.drawImage(images.carriage, 473, 90, 58, 165, door, 90, 102, 165)
+      c.restore()
+    }
+    seal(421 + round(open * 90), 131)
+  } else seal(511, 131)
+  for (const x of [126, 538]) glow(x, 62, 65, 0.18 + sin(t * 6 + x) * 0.042)
+  // Sway above the door settles after braking.
+  c.save()
+  c.translate(355, 6)
+  c.rotate(
+    intro
+      ? sin(t * 3.7) * 0.12 * (1 - smooth((t - 4) / 3))
+      : 0.012 * sin(t * 2),
+  )
+  for (let k = 0; k < 11; k++) {
+    r(-1, 4 * k, 3, 6, ink)
+    r((k % 2) - 1, 4 * k, 1, 3, gold)
+  }
+  r(-4, 43, 9, 10, ink)
+  r(-2, 45, 5, 6, gold)
+  glow(0, 49, 10, 0.6)
+  c.restore()
+  const ajar = intro ? smooth((t - 24.9) / 1.05) : 1
+  if (ajar) {
+    const g = c.createLinearGradient(0, 255, 0, 357)
+    g.addColorStop(0, 'rgba(133,210,255,' + 0.19 * ajar + ')')
+    g.addColorStop(1, '#75d5ff00')
+    c.fillStyle = g
+    c.beginPath()
+    c.moveTo(372, 255)
+    c.lineTo(470, 255)
+    c.lineTo(423, 360)
+    c.lineTo(238, 360)
+    c.fill()
+  }
+  for (let j = 0; j < 56; j++) {
+    const y = (j * 47 + t * (5 + (j % 4))) % 271
+    const x =
+      (j % 2 ? 126 : 538) + sin(t * 0.65 + j) * 41 + cos(j * 41) * y * 0.25
+    r(x, y, 1, 1, '#ffe79979')
+  }
+  for (let i = 0; i < 6; i++) {
+    const first = i === 5 && intro && t >= 28 && t < 41
+    const crossing = first
+      ? smooth((t - 28) / 1.1) * (1 - smooth((t - 39.7) / 1.3))
+      : 0
+    const x = 118 + i * 32 + crossing * 91
+    const y = 246 + 18 * crossing
+    shade(x, y, 0.7)
+    person(
+      x,
+      y,
+      passengers[i],
+      i === 2 && t < 4 ? -1 : 1,
+      first ? (crossing < 1 ? 'walk' : t < 33 ? 'paper' : 'surrender') : 'sit',
+      x * 0.12,
+      [0.88, 0.93, 0.89, 0.94, 0.85, 0.94][i],
+      first ? 0 : sin(t * 0.87 + i * 3) * 0.052,
+      t + i * 0.71,
+    )
+  }
+  if (intro && t >= 26) {
+    const arrive = smooth((t - 26) / 1.3)
+    const exit = smooth((t - 43) / 2)
+    if (t < 45) {
+      const x = 436 + 47 * arrive - 60 * exit
+      c.save()
+      c.globalAlpha = arrive * (1 - exit)
+      shade(x, 260, 1.3)
+      person(
+        x,
+        260,
+        17,
+        arrive < 1 ? 1 : -1,
+        arrive < 1 || exit ? 'walk' : 'idle',
+        t * 6,
+        1.34 - 0.26 * exit,
+      )
+      c.restore()
+    }
+    const approach = smooth((t - 27) / 2) * (1 - smooth((t - 39) / 2))
+    const x = 445 - 30 * approach
+    shade(x, 270)
+    person(
+      x,
+      270,
+      16,
+      -1,
+      t >= 47
+        ? 'aim'
+        : t >= 33 && t < 39
+          ? 'paper'
+          : approach > 0 && approach < 1
+            ? 'walk'
+            : 'inspect',
+      t >= 47 ? smooth((t - 47) / 0.68) : t * 5,
+    )
+  }
+  c.translate(0, 20)
+  const counter = w.counter
+  for (const e of w.foes) {
+    const active = e === counter?.foe
+    const face = active
+      ? counter.dir
+      : e.aim > 0
+        ? e.dir
+        : Math.sign(w.p.x - e.x) || 1
+    let pose =
+      e.stun > 0 ? 'stagger' : e.aim > 0 ? 'aim' : e.walking ? 'walk' : 'guard'
+    let phase =
+      e.aim > 0 ? (e.id === 0 ? 1 : 1 - e.aim / (e.gun ? 1 : 0.6)) : e.stride
+    if (e.stun > 0) phase = unit(1 - e.stun / 0.6)
+    if (e.officer && e.aim > 0) {
+      pose = 'punch'
+      phase *= 0.23
+    }
+    if (e.swing > 0) {
+      pose = e.officer ? 'punch' : 'aim'
+      phase = e.officer ? 0.24 + 0.76 * (1 - e.swing / 0.3) : 1
+    }
+    if (active) {
+      pose = counter.kind === 'slam' ? 'catch' : 'sweep'
+      phase = counter.age / 0.85
+    }
+    if (e.aim > 0 && e.gun) {
+      r(e.x + (face < 0 ? -640 : 0), 206, 640, 1, '#ff696399')
+      glow(e.x + face * 38, 206, 12)
+    }
+    shade(e.x, 251, e.officer ? 1.45 : 1)
+    person(
+      e.x,
+      250,
+      e.officer ? 17 : e.gun ? 16 : 15,
+      face,
+      pose,
+      phase,
+      e.officer ? 1.47 : 1,
+      0,
+      t + e.id,
+    )
+    if (e.aim > 0) {
+      c.fillStyle = '#ffcb87'
+      c.font = 'bold 15px serif'
+      c.fillText('!', e.x - 3, e.officer ? 126 : 167)
+    }
+  }
+  const stand = intro ? smooth((t - 40) / 0.58) : 1
+  const x = intro ? 320 + clamp((t - 40.58) * 26, 0, 70) : w.p.x
+  const y = 227 + 24 * stand
+  shade(x, y)
+  c.save()
+  c.translate(round(x), y)
+  if ((!w.hp && !counter) || end) {
+    const side = x < 80 ? 1 : -1
+    c.rotate(side * 1.54 * (end ? smooth((t - 0.91) / 1.05) : 1))
+    c.scale(w.face, 1)
+    figure(c, 14, 'pain', t, 0, { squat: 13, lean: 7 })
+  } else if (counter) {
+    const a = counter.age,
+      dir = counter.dir
+    if (counter.kind === 'slam') {
+      // The ankle is the pivot during the throw. Release at deck level.
+      const release = smooth((a - 0.8) / 0.22),
+        rise = w.hp ? smooth((a - 1.02) / 0.38) : 0
+      const target = grip(a / 0.85)
+      const [, hand] = bend(0, -45, ...target, 12.5, -1)
+      const px = counter.foe.x + dir * hand[0] * 1.47
+      const swing = smooth((a - 0.27) / 0.53)
+      // Keep the skull above the boards as the officer lowers his wrist.
+      const height = -hand[1] * 1.47
+      const limit = Math.acos(-unit((height - 8) / 62))
+      const angle = Math.min(limit, 0.56 + 0.22 * sin(a * 6) + 1.98 * swing)
+      c.translate(
+        (px - x) * (1 - release),
+        -(height * (1 - release) + release * 10) * (1 - rise),
+      )
+      c.rotate(dir * (angle * (1 - release) + 1.57 * release) * (1 - rise))
+      c.scale(-dir, 1)
+      if (a < 1.02) figure(c, 14, 'caught', t)
+      else
+        figure(c, 14, 'hurt', t, 0, {
+          squat: 16 * (1 - rise),
+          lean: 6 * (1 - rise),
+        })
+    } else {
+      c.rotate(dir * 0.75 * sin(PI * unit((a - 0.21) / 0.52)))
+      c.scale(-dir, 1)
+      cel(c, images, 14, 'stagger', unit((a - 0.23) / 0.5))
+    }
+  } else {
+    c.translate(0, -round(sin((w.air / 0.65) * PI) * 60))
+    c.scale(w.face, 1)
+    if (w.immune) c.globalAlpha = 0.74 + 0.23 * sin(t * 39)
+    if (intro)
+      figure(
+        c,
+        14,
+        t < 4
+          ? 'sleep'
+          : !stand
+            ? 'sit'
+            : stand < 1
+              ? 'idle'
+              : t < 43.27
+                ? 'walk'
+                : 'talk',
+        t,
+        t * 6,
+        { squat: 13 * (1 - stand), lean: 7 * sin(PI * stand) },
+      )
+    else if (w.cool) {
+      const u = 1 - w.cool / (w.move === 0 ? 0.3 : 0.49)
+      const lunge =
+        [9, 18, 14, 11, 0, 7][w.move] *
+        smooth(u / 0.23) *
+        (1 - smooth((u - 0.34) / 0.58))
+      c.translate(round(lunge), 0)
+      cel(c, images, 14, moves[w.move], u)
+    } else if (w.recoil) cel(c, images, 14, 'stagger', 1 - w.recoil / 0.26)
+    else if (w.air)
+      cel(c, images, 14, w.air > 0.33 ? 'jump' : 'fall', 1 - w.air / 0.65)
+    else if (w.low) cel(c, images, 14, 'duck', 0.45)
+    else if (w.walk) cel(c, images, 14, 'run', (w.stride / (2 * PI)) % 1)
+    else figure(c, 14, 'guard', t)
+    if (w.vine) {
+      glow(10, -47, 15)
+      r(10, -48, 4, 3, '#ff7755')
+    }
+  }
+  c.restore()
+  for (const f of w.fx) {
+    const u = f.age / f.life
+    if (f.name === 'fall') {
+      c.save()
+      c.globalAlpha = unit((1 - u) * 3)
+      person(
+        f.x + u * 32 * f.dir,
+        f.y - 18 * sin(u * PI),
+        f.officer ? 17 : f.gun ? 16 : 15,
+        -f.dir,
+        'hurt',
+        0,
+        f.officer ? 1.47 : 1,
+        u * 1.55 * f.dir,
+      )
+      c.restore()
+    } else if (f.name === 'gust') {
+      c.save()
+      c.translate(f.x, f.y - (f.move === 2 ? 29 : 0))
+      c.scale(f.dir, 1)
+      c.rotate(f.move === 3 ? -1 : f.move === 2 ? 0.72 : 0)
+      for (let j = 0; j < 3; j++) {
+        c.fillStyle = 'rgba(221,246,240,' + (1 - u) * 0.72 + ')'
+        const dx = 18 + u * 48 + j * 3,
+          dy = (j - 1) * 8
+        c.beginPath()
+        c.moveTo(dx - 24, dy + 8)
+        c.quadraticCurveTo(dx + 13, dy - 14, dx + 28, dy + 2)
+        c.quadraticCurveTo(dx + 11, dy - 10, dx - 24, dy + 8)
+        c.fill()
       }
-      if (f.name === 'line') {
-        r(f.x + (f.dir < 0 ? -f.len : 0), f.y, f.len, 3, light)
-        continue
-      }
+      c.restore()
+    } else if (f.name === 'lash') {
+      for (let j = 0; j < 3; j++)
+        for (let i = 0; i < 153 * sin(u * PI); i++)
+          r(
+            f.x + f.dir * i,
+            f.y + sin(i * 0.13 + j * 2) * 8,
+            3,
+            i % 24 === 0 ? 11 : 3,
+            ['#92253b', '#fb4932', light][j],
+          )
+    } else if (f.name === 'line')
+      r(f.x + (f.dir < 0 ? -f.len : 0), f.y, f.len, 2, light)
+    else {
       const a = spells[f.name],
-        i = Math.floor((f.age / f.life) * a.n)
+        i = Math.floor(u * a.n)
       c.drawImage(
         images['fx-' + f.name],
         (i % a.columns) * a.w,
         Math.floor(i / a.columns) * a.h,
         a.w,
         a.h,
-        Math.round(f.x) - a.x,
+        round(f.x) - a.x,
         f.y - a.y,
         a.w,
         a.h,
       )
     }
-    c.restore()
-    if (end) {
-      r(0, 0, 640, 360, 'rgba(163,13,40,' + Math.max(0, 0.48 - t * 0.22) + ')')
-      r(0, 0, 640, 360, 'rgba(0,0,0,' + clamp((t - 1.7) / 2, 0, 1) + ')')
-    }
+  }
+  if (end) {
+    r(0, -20, 640, 360, 'rgba(163,13,40,' + Math.max(0, 0.48 - t * 0.22) + ')')
+    r(0, -20, 640, 360, 'rgba(0,0,0,' + unit((t - 1.7) / 2) + ')')
   }
   c.restore()
 }

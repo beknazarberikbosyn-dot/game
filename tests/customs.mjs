@@ -42,7 +42,9 @@ test('train stops after four seconds, tutorials freeze, defeat allows retry, all
   advance(w, 0.05, { use: true })
   tutorial(w)
   for (let i = 0; i < 200 && w.stage === 13; i++) {
-    advance(w, 0.35, { root: true, use: true, right: true })
+    const keepDistance = w.kills >= 12
+    const right = !keepDistance || Math.floor(i / 8) % 2 === 1
+    advance(w, 0.35, { root: true, use: !keepDistance, right, left: !right })
   }
   assert.equal(w.kills, 15)
   assert.deepEqual(saves, [13, 14])
@@ -79,4 +81,47 @@ test('live combat distinguishes high shots and baton swings, roots interrupt and
   advance(w, 1.5)
   advance(w, 0.1, { root: true })
   assert.equal(w.kills, 7)
+})
+
+function duel(distance) {
+  const w = new Customs(13, () => {})
+  w.kills = 12
+  w.lesson = -1
+  w.foes = []
+  w.spawn()
+  assert.equal(w.foes.length, 3)
+  const officer = w.foes.find((e) => e.officer)
+  officer.x = w.p.x - distance
+  w.foes = [officer]
+  return [w, officer]
+}
+
+test('officer counters close blows with a kick and grabs an airborne attacker before the slam', () => {
+  for (const n of [0, 1, 2, 3, 5]) {
+    const [w, o] = duel(49)
+    if (n === 2) w.air = 0.45
+    w.attack(n)
+    advance(w, 0.18)
+    assert.equal(w.counter.kind, n === 2 ? 'slam' : 'kick')
+    assert.equal(w.hp, 8)
+    advance(w, 1.5, { root: true })
+    assert.equal(o.hp, 10)
+    assert.equal(w.hp, n === 2 ? 5 : 6)
+    assert.equal(w.counter, null)
+    assert.ok(w.p.x > o.x + 95)
+  }
+})
+test('only ranged blood casts pierce the officer guard', () => {
+  for (const [distance, n, loss] of [
+    [50, 4, 0],
+    [140, 4, 2],
+    [140, 5, 3],
+    [200, 5, 0],
+    [120, 1, 0],
+  ]) {
+    const [w, o] = duel(distance)
+    w.attack(n)
+    advance(w, 0.24)
+    assert.equal(o.hp, 10 - loss)
+  }
 })
